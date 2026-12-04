@@ -1,0 +1,14 @@
+target/
+.git/
+.github/
+docs/
+.mvn/wrapper/maven-wrapper.jar
+*.iml
+.idea/
+.vscode/
+.env
+.env.*
+compose.yml
+Dockerfile
+HELP.md
+README.md

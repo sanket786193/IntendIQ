@@ -1,0 +1,34 @@
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+incidentiq:
+  security:
+    jwt:
+      private-key-location: ${JWT_PRIVATE_KEY_LOCATION}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION}
+      ephemeral-test-keys: false
+    password:
+      memory-kb: 65536
+      iterations: 3
+  messaging:
+    topics:
+      auto-create: false
+      partitions: ${MESSAGING_TOPICS_PARTITIONS:6}
+      replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:3}
+
+logging:
+  level:
+    root: INFO
+    com.incidentiq: INFO

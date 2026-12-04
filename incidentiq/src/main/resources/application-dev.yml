@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/incidentiq}
+    username: ${DB_USERNAME:incidentiq}
+    password: ${DB_PASSWORD:}
+  jpa:
+    show-sql: false
+
+incidentiq:
+  security:
+    jwt:
+      private-key-location: ${JWT_PRIVATE_KEY_LOCATION}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION}
+      ephemeral-test-keys: false
+  messaging:
+    topics:
+      auto-create: ${MESSAGING_TOPICS_AUTO_CREATE:true}
+      partitions: ${MESSAGING_TOPICS_PARTITIONS:3}
+      replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:1}
+
+logging:
+  level:
+    com.incidentiq: DEBUG

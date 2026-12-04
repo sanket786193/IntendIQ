@@ -1,0 +1,124 @@
+{
+  "info": {
+    "name": "IncidentIQ Project & Service API (Phase 03)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Project management, project membership, monitored services, and service credentials endpoints."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "serviceId", "value": "" },
+    { "key": "credentialId", "value": "" },
+    { "key": "memberUserId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Create Project",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"E-Commerce Platform\",\n  \"description\": \"Production monitoring for e-commerce microservices\"\n}"
+        }
+      }
+    },
+    {
+      "name": "List Projects",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects?page=0&size=20&status=ACTIVE"
+      }
+    },
+    {
+      "name": "Add Project Member",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/members",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"developer@example.com\",\n  \"role\": \"MAINTAINER\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Transfer Ownership",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/transfer-ownership",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"newOwnerUserId\": \"{{memberUserId}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Register Service",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Payment Service\",\n  \"description\": \"Handles payment transactions\",\n  \"environment\": \"PRODUCTION\",\n  \"technologyStack\": \"Java 21, Spring Boot\",\n  \"serviceVersion\": \"1.0.0\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Generate Service Credential",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services/{{serviceId}}/credentials",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Production ingestion key\",\n  \"expiresInDays\": 90\n}"
+        }
+      }
+    },
+    {
+      "name": "Rotate Service Credential",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services/{{serviceId}}/credentials/{{credentialId}}/rotate"
+      }
+    },
+    {
+      "name": "Revoke Service Credential",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services/{{serviceId}}/credentials/{{credentialId}}/revoke"
+      }
+    },
+    {
+      "name": "List Project Audit Logs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/audit-logs?page=0&size=20"
+      }
+    }
+  ]
+}

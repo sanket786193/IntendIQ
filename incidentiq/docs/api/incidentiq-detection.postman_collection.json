@@ -1,0 +1,70 @@
+{
+  "info": {
+    "name": "IncidentIQ - Incident Detection Engine (Phase 06)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Detection rules management, simulation, and detection history/evidence APIs (Bearer JWT)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "ruleId", "value": "" },
+    { "key": "candidateId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Initialize Default Detection Rules",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detection-rules/defaults"
+      }
+    },
+    {
+      "name": "Create Error Count Detection Rule",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detection-rules",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Repeated DB timeouts\",\n  \"type\": \"ERROR_COUNT\",\n  \"environment\": \"PRODUCTION\",\n  \"conditions\": {\n    \"levels\": [\"ERROR\", \"FATAL\"],\n    \"exceptionTypes\": [\"java.sql.SQLTimeoutException\"]\n  },\n  \"groupBy\": \"ERROR_FINGERPRINT\",\n  \"windowSeconds\": 60,\n  \"threshold\": 5,\n  \"severity\": \"HIGH\",\n  \"cooldownSeconds\": 300\n}"
+        }
+      }
+    },
+    {
+      "name": "Simulate Detection Rule",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detection-rules/{{ruleId}}/simulate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"startTime\": \"2026-12-04T10:00:00Z\",\n  \"endTime\": \"2026-12-04T11:00:00Z\",\n  \"maximumEvents\": 10000\n}"
+        }
+      }
+    },
+    {
+      "name": "List Detection Candidates",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detections?state=ACTIVE&page=0&size=20"
+      }
+    },
+    {
+      "name": "Get Candidate Evidence",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detections/{{candidateId}}/evidence"
+      }
+    }
+  ]
+}

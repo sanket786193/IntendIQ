@@ -1,0 +1,51 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+incidentiq:
+  security:
+    jwt:
+      ephemeral-test-keys: true
+    password:
+      # Lower memory cost in tests to keep integration suites fast while still exercising Argon2id
+      memory-kb: 4096
+      iterations: 1
+    rate-limit:
+      enabled: true
+      window: 15m
+      register-per-ip-limit: 100
+      login-per-ip-limit: 100
+      login-per-email-limit: 100
+      failed-login-limit: 100
+      refresh-per-ip-limit: 100
+  ingestion:
+    rate-limit:
+      requests-per-minute: 1000
+      events-per-minute: 50000
+    retention:
+      enabled: false
+  messaging:
+    enabled: false
+    outbox:
+      enabled: false
+      published-retention: 7d
+    consumer:
+      enabled: false
+      concurrency: 1
+      initial-backoff: 50ms
+      max-backoff: 200ms
+      receipt-retention: 30d
+  detection:
+    enabled: false
+    recovery:
+      enabled: false
+    retention:
+      cleanup-enabled: false

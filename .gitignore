@@ -1,0 +1,32 @@
+# Environment Secrets & Credentials (Never commit real .env or keys)
+.env
+.env.*
+!.env.example
+certs/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.der
+*.secret
+credentials.json
+*service-account*.json
+
+# Maven build outputs
+target/
+**/target/
+
+# Logs
+*.log
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,94 @@
+{
+  "info": {
+    "name": "IncidentIQ - Log Ingestion & Query (Phase 04)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Machine-to-machine log ingestion (X-IncidentIQ-API-Key) and human cursor-paginated log query APIs (Bearer JWT)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "serviceApiKey", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "serviceId", "value": "" },
+    { "key": "logId", "value": "" },
+    { "key": "nextCursor", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Ingest Single Log",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-IncidentIQ-API-Key", "value": "{{serviceApiKey}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/logs/ingest",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"postman-evt-001\",\n  \"level\": \"ERROR\",\n  \"message\": \"Payment timeout for order ORD-1001\",\n  \"traceId\": \"4bf92f3577b34da6a3ce929d0e0e4736\",\n  \"spanId\": \"00f067aa0ba902b7\",\n  \"correlationId\": \"corr-1001\",\n  \"exceptionType\": \"java.util.concurrent.TimeoutException\",\n  \"serviceVersion\": \"1.0.0\",\n  \"occurredAt\": \"{{$isoTimestamp}}\",\n  \"attributes\": {\n    \"httpStatus\": 504,\n    \"gateway\": \"stripe\"\n  }\n}"
+        }
+      }
+    },
+    {
+      "name": "Ingest Batch Logs",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-IncidentIQ-API-Key", "value": "{{serviceApiKey}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/logs/ingest/batch",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"batchId\": \"postman-batch-001\",\n  \"logs\": [\n    {\n      \"eventId\": \"postman-batch-evt-1\",\n      \"level\": \"INFO\",\n      \"message\": \"Health check passed\",\n      \"occurredAt\": \"{{$isoTimestamp}}\"\n    },\n    {\n      \"eventId\": \"postman-batch-evt-2\",\n      \"level\": \"WARN\",\n      \"message\": \"Slow query threshold exceeded\",\n      \"occurredAt\": \"{{$isoTimestamp}}\",\n      \"attributes\": { \"durationMs\": 920 }\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "Search Project Logs",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/logs?level=ERROR&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "projects", "{{projectId}}", "logs"],
+          "query": [
+            { "key": "level", "value": "ERROR" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Search Service Logs (Next Cursor Page)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/services/{{serviceId}}/logs?cursor={{nextCursor}}&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "projects", "{{projectId}}", "services", "{{serviceId}}", "logs"],
+          "query": [
+            { "key": "cursor", "value": "{{nextCursor}}" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Log Detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/logs/{{logId}}"
+      }
+    }
+  ]
+}
