@@ -49,3 +49,59 @@ incidentiq:
       enabled: false
     retention:
       cleanup-enabled: false
+  incident:
+    enabled: false
+  ai:
+    enabled: false
+    provider: test
+    jobs:
+      max-concurrent: 2
+      poll-interval: 250ms
+      lease-duration: 30s
+      max-attempts: 3
+      initial-backoff: 100ms
+      max-backoff: 1s
+    provider-settings:
+      request-timeout: 5s
+  rag:
+    enabled: false
+    embedding:
+      provider: test
+      dimensions: 64
+      request-timeout: 5s
+    indexing:
+      max-concurrent-jobs: 2
+      poll-interval: 250ms
+      lease-duration: 30s
+      max-attempts: 3
+      initial-backoff: 100ms
+      max-backoff: 1s
+  notification:
+    enabled: false
+    email:
+      enabled: false
+    slack:
+      enabled: false
+    webhook:
+      enabled: false
+      allow-private-targets: false
+    delivery:
+      max-concurrent-workers: 2
+      poll-interval: 250ms
+      lease-duration: 30s
+      max-attempts: 3
+      initial-backoff: 100ms
+      max-backoff: 1s
+  sse:
+    enabled: true
+    emitter-timeout: 5m
+    heartbeat-interval: 30s
+  reliability:
+    redis-enabled: false
+    cache:
+      enabled: true
+    backpressure:
+      enabled: true
+  observability:
+    otel-enabled: false
+    metrics-allow-unauthenticated: false

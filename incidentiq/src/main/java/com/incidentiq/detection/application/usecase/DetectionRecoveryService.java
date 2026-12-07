@@ -18,12 +18,15 @@ import com.incidentiq.detection.domain.model.DetectionStateStatus;
 import com.incidentiq.detection.domain.model.DetectionWindow;
 import com.incidentiq.detection.domain.model.RuleStatus;
 import com.incidentiq.detection.domain.model.RuleType;
+import com.incidentiq.detection.domain.event.DetectionEpisodeRecovered;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +46,7 @@ public class DetectionRecoveryService implements EvaluateDetectionRecoveryUseCas
     private final DetectionMetricsPort metrics;
     private final DetectionConfigPort config;
     private final RecordResourceAuditUseCase resourceAuditUseCase;
+    private final ApplicationEventPublisher domainEventPublisher;
     private final Clock clock;
 
     public DetectionRecoveryService(
@@ -55,6 +59,24 @@ public class DetectionRecoveryService implements EvaluateDetectionRecoveryUseCas
             RecordResourceAuditUseCase resourceAuditUseCase,
             Clock clock
     ) {
+        this(
+                stateRepository, ruleRepository, observationRepository, candidateRepository,
+                metrics, config, resourceAuditUseCase, event -> {}, clock
+        );
+    }
+
+    @Autowired
+    public DetectionRecoveryService(
+            DetectionStateRepositoryPort stateRepository,
+            DetectionRuleRepositoryPort ruleRepository,
+            DetectionObservationRepositoryPort observationRepository,
+            DetectionCandidateRepositoryPort candidateRepository,
+            DetectionMetricsPort metrics,
+            DetectionConfigPort config,
+            RecordResourceAuditUseCase resourceAuditUseCase,
+            ApplicationEventPublisher domainEventPublisher,
+            Clock clock
+    ) {
         this.stateRepository = stateRepository;
         this.ruleRepository = ruleRepository;
         this.observationRepository = observationRepository;
@@ -62,6 +84,7 @@ public class DetectionRecoveryService implements EvaluateDetectionRecoveryUseCas
         this.metrics = metrics;
         this.config = config;
         this.resourceAuditUseCase = resourceAuditUseCase;
+        this.domainEventPublisher = domainEventPublisher != null ? domainEventPublisher : event -> {};
         this.clock = clock;
     }
 
@@ -147,6 +170,16 @@ public class DetectionRecoveryService implements EvaluateDetectionRecoveryUseCas
                                 "recoveryReason", reason
                         )
                 );
+                domainEventPublisher.publishEvent(new DetectionEpisodeRecovered(
+                        active.id(),
+                        active.episodeId(),
+                        rule.id(),
+                        state.projectId(),
+                        state.serviceId(),
+                        state.environment(),
+                        reason,
+                        now
+                ));
             }
 
             stateRepository.update(new DetectionState(

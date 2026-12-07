@@ -255,6 +255,134 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
         }
     }
 
+    @Override
+    public List<SanitizedEvidenceLog> findSanitizedLogsByIds(UUID projectId, java.util.Collection<UUID> logIds) {
+        if (projectId == null || logIds == null || logIds.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> boundedIds = logIds.stream().filter(java.util.Objects::nonNull).distinct().limit(50).toList();
+        if (boundedIds.isEmpty()) {
+            return List.of();
+        }
+        String sql = """
+                SELECT id, service_id, environment, level, message, exception_type,
+                       trace_id, correlation_id, occurred_at
+                FROM log_events
+                WHERE project_id = :projectId
+                  AND id IN (:logIds)
+                ORDER BY occurred_at DESC, id DESC
+                """;
+        try {
+            return jdbcTemplate.query(
+                    sql,
+                    new MapSqlParameterSource()
+                            .addValue("projectId", projectId)
+                            .addValue("logIds", boundedIds),
+                    (rs, rowNum) -> new SanitizedEvidenceLog(
+                            rs.getObject("id", UUID.class),
+                            rs.getObject("service_id", UUID.class),
+                            rs.getString("environment"),
+                            rs.getString("level"),
+                            rs.getString("message"),
+                            rs.getString("exception_type"),
+                            rs.getString("trace_id"),
+                            rs.getString("correlation_id"),
+                            toInstant(rs, "occurred_at")
+                    )
+            );
+        } catch (DataAccessException ex) {
+            throw new LogPersistenceException("Failed to load sanitized log evidence records", ex);
+        }
+    }
+
+    @Override
+    public List<HistoricalLogSample> findRecentRelevantLogsForAnalysis(
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            Instant startTime,
+            Instant endTime,
+            String traceId,
+            String levelFilter,
+            String keyword,
+            int maxEvents
+    ) {
+        if (projectId == null || startTime == null || endTime == null) {
+            return List.of();
+        }
+        int boundedLimit = Math.min(Math.max(1, maxEvents), 100);
+        StringBuilder sql = new StringBuilder("""
+                SELECT id, event_id, project_id, service_id, environment, level, message,
+                       exception_type, logger_name, stack_trace,
+                       attributes::text AS attributes_json, trace_id, correlation_id, occurred_at
+                FROM log_events
+                WHERE project_id = :projectId
+                  AND occurred_at >= :startTime
+                  AND occurred_at <= :endTime
+                """);
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("projectId", projectId)
+                .addValue("startTime", OffsetDateTime.ofInstant(startTime, ZoneOffset.UTC))
+                .addValue("endTime", OffsetDateTime.ofInstant(endTime, ZoneOffset.UTC))
+                .addValue("limit", boundedLimit);
+
+        if (serviceId != null) {
+            sql.append(" AND service_id = :serviceId");
+            params.addValue("serviceId", serviceId);
+        }
+        if (environment != null && !environment.isBlank()) {
+            sql.append(" AND environment = :environment");
+            params.addValue("environment", environment.trim().toUpperCase(Locale.ROOT));
+        }
+        if (traceId != null && !traceId.isBlank()) {
+            sql.append(" AND trace_id = :traceId");
+            params.addValue("traceId", traceId.trim());
+        }
+        if (levelFilter != null && !levelFilter.isBlank()) {
+            sql.append(" AND level = :levelFilter");
+            params.addValue("levelFilter", levelFilter.trim().toUpperCase(Locale.ROOT));
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            sql.append(" AND LOWER(message) LIKE :keyword ESCAPE '\\'");
+            params.addValue("keyword", "%" + escaped + "%");
+        }
+        sql.append(" ORDER BY occurred_at DESC, id DESC LIMIT :limit");
+
+        try {
+            return jdbcTemplate.query(sql.toString(), params, (rs, rowNum) -> {
+                String attrJson = rs.getString("attributes_json");
+                Map<String, Object> attrs = (attrJson == null || attrJson.isBlank())
+                        ? Map.of()
+                        : objectMapper.readValue(attrJson, MAP_TYPE);
+                return new HistoricalLogSample(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("event_id"),
+                        rs.getObject("project_id", UUID.class),
+                        rs.getObject("service_id", UUID.class),
+                        rs.getString("environment"),
+                        rs.getString("level"),
+                        rs.getString("message"),
+                        rs.getString("exception_type"),
+                        rs.getString("logger_name"),
+                        extractTopFrame(rs.getString("stack_trace")),
+                        extractStringAttr(attrs, "eventCategory", 100),
+                        extractStringAttr(attrs, "requestId", 128),
+                        extractIntAttr(attrs, "httpStatus"),
+                        extractNonNegativeLongAttr(attrs, "durationMs"),
+                        rs.getString("trace_id"),
+                        rs.getString("correlation_id"),
+                        toInstant(rs, "occurred_at")
+                );
+            });
+        } catch (DataAccessException ex) {
+            throw new LogPersistenceException("Failed to query relevant logs for analysis", ex);
+        }
+    }
+
     private String extractTopFrame(String stackTrace) {
         if (stackTrace == null || stackTrace.isBlank()) {
             return null;

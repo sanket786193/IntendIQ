@@ -1,0 +1,5 @@
+Retrieved Context Summary:
+- Historical Incident Citations Available: {{historicalIncidentsSection}}
+- Runbook Citations Available: {{runbooksSection}}
+- Technical Documentation Citations Available: {{technicalDocsSection}}
+- Limitations: {{historicalLimitationsSection}}

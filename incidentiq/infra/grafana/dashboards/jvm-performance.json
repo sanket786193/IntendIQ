@@ -1,0 +1,39 @@
+{
+  "uid": "incidentiq-jvm",
+  "title": "IncidentIQ - JVM Performance",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "JVM Heap Used vs Max (bytes)",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "heap_used", "refId": "A" },
+        { "expr": "sum(jvm_memory_max_bytes{area=\"heap\"})", "legendFormat": "heap_max", "refId": "B" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "GC Pause Rate & Process CPU",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(jvm_gc_pause_seconds_sum[1m])", "legendFormat": "gc_pause_s/s", "refId": "A" },
+        { "expr": "process_cpu_usage", "legendFormat": "process_cpu", "refId": "B" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "JVM Live Threads & Backpressure Sheds",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 6 },
+      "targets": [
+        { "expr": "jvm_threads_live_threads", "legendFormat": "live_threads", "refId": "A" },
+        { "expr": "sum by (work_class) (rate(incidentiq_backpressure_shed_total[1m]))", "legendFormat": "shed {{work_class}}", "refId": "B" }
+      ]
+    }
+  ]
+}

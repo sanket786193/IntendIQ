@@ -13,6 +13,38 @@ public interface MessagingConfigPort {
 
     String incidentsDetectedTopic();
 
+    String incidentsDetectedDeadLetterTopic();
+
+    String incidentsCreatedTopic();
+
+    String incidentsUpdatedTopic();
+
+    String analysisRequestedTopic();
+
+    String analysisRequestedDeadLetterTopic();
+
+    String analysisCompletedTopic();
+
+    String analysisFailedTopic();
+
+    String knowledgeIndexingRequestedTopic();
+
+    String knowledgeIndexingRequestedDeadLetterTopic();
+
+    String knowledgeIndexingCompletedTopic();
+
+    String knowledgeIndexingFailedTopic();
+
+    String knowledgeDeletedTopic();
+
+    default String notificationsRequestedTopic() { return "incidentiq.notifications.requested.v1"; }
+
+    default String notificationsRequestedDeadLetterTopic() { return "incidentiq.notifications.requested.v1.DLT"; }
+
+    default String notificationsCompletedTopic() { return "incidentiq.notifications.completed.v1"; }
+
+    default String notificationsFailedTopic() { return "incidentiq.notifications.failed.v1"; }
+
     Set<String> allowedTopics();
 
     int maxEventBytes();

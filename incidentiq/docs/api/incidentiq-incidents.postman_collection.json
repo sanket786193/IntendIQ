@@ -1,0 +1,229 @@
+{
+  "info": {
+    "name": "IncidentIQ - Phase 07 Incident Lifecycle Management",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "End-to-end Postman collection for IncidentIQ Phase 07 manual/automatic incidents, lifecycle transitions, investigation notes, evidence attachment, statistics (MTTA/MTTR), reopening, postmortems, relationships, and merging."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "jwt", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "serviceId", "value": "" },
+    { "key": "incidentId", "value": "" },
+    { "key": "targetIncidentId", "value": "" },
+    { "key": "responderUserId", "value": "" },
+    { "key": "logId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. List Incidents (Filter OPEN + HIGH)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents?status=OPEN&severity=HIGH&limit=50"
+      }
+    },
+    {
+      "name": "02. Create Manual Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "manual-inc-demo-001" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"serviceId\": \"{{serviceId}}\",\n  \"title\": \"Manual payment latency alert\",\n  \"description\": \"Elevated checkout tail latency observed in customer telemetry\",\n  \"severity\": \"HIGH\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents"
+      }
+    },
+    {
+      "name": "03. Get Incident Details",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}"
+      }
+    },
+    {
+      "name": "04. Acknowledge Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/acknowledge"
+      }
+    },
+    {
+      "name": "05. Assign Incident to Responder",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"assigneeUserId\": \"{{responderUserId}}\",\n  \"reason\": \"Database infrastructure investigation\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/assign"
+      }
+    },
+    {
+      "name": "06. Start Investigation",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"investigationSummary\": \"Inspecting HikariCP pool exhaustion metrics\",\n  \"suspectedCause\": \"Unclosed read transactions under retry load\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/investigate"
+      }
+    },
+    {
+      "name": "07. Attach Sanitized Log Evidence",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"evidenceType\": \"LOG_EVENT\",\n  \"sourceResourceId\": \"{{logId}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/evidence"
+      }
+    },
+    {
+      "name": "08. Add Investigation Note",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"commentType\": \"INVESTIGATION_NOTE\",\n  \"content\": \"Connection pool wait queue spiked to 20 active connections during payment batch.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/comments"
+      }
+    },
+    {
+      "name": "09. Change Severity",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"severity\": \"CRITICAL\",\n  \"reason\": \"Confirmed sustained payment failures\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/severity"
+      }
+    },
+    {
+      "name": "10. Mitigate Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"summary\": \"Connection pool restarted and payment latency recovered\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/mitigate"
+      }
+    },
+    {
+      "name": "11. Resolve Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"summary\": \"Payment database connectivity restored\",\n  \"rootCause\": \"Database connections were not released cleanly on timeout\",\n  \"rootCauseStatus\": \"CONFIRMED\",\n  \"resolutionCategory\": \"CODE_FIX\",\n  \"remediationActions\": \"Applied connection leak patch and rolled deployment\",\n  \"preventionRecommendations\": \"Add HikariCP utilization saturation rule\",\n  \"followUpRequired\": true\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/resolve"
+      }
+    },
+    {
+      "name": "12. Incident Statistics (MTTD/MTTA/MTTR)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/statistics"
+      }
+    },
+    {
+      "name": "13. Reopen Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Same payment connection timeout recurred under peak traffic\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/reopen"
+      }
+    },
+    {
+      "name": "14. Get Complete Incident Timeline",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/timeline"
+      }
+    },
+    {
+      "name": "15. Save Postmortem",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"summary\": \"Postmortem: Payment HikariCP exhaustion\",\n  \"impactDescription\": \"Elevated checkout failure rate for payment transactions\",\n  \"rootCause\": \"Connection wrapper leak on client abort\",\n  \"lessonsLearned\": \"Verify try-with-resources across custom retry interceptors\",\n  \"preventiveActions\": [\"Add leak detection threshold\", \"Add saturation alert\"],\n  \"status\": \"FINALIZED\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/postmortem"
+      }
+    },
+    {
+      "name": "16. Merge Duplicate Incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"targetIncidentId\": \"{{targetIncidentId}}\",\n  \"reason\": \"Same database pool outage\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/merge"
+      }
+    }
+  ]
+}

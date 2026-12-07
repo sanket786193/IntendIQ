@@ -56,7 +56,16 @@ public class KafkaDeadLetterRecoverer implements ConsumerRecordRecoverer {
 
     @Override
     public void accept(ConsumerRecord<?, ?> record, Exception exception) {
-        String dltTopic = properties.getTopics().getLogsDeadLetter();
+        String dltTopic;
+        if (properties.getTopics().getIncidentsDetected().equals(record.topic())) {
+            dltTopic = properties.getTopics().getIncidentsDetectedDeadLetter();
+        } else if (properties.getTopics().getAnalysisRequested().equals(record.topic())) {
+            dltTopic = properties.getTopics().getAnalysisRequestedDeadLetter();
+        } else if (properties.getTopics().getKnowledgeIndexingRequested().equals(record.topic())) {
+            dltTopic = properties.getTopics().getKnowledgeIndexingRequestedDeadLetter();
+        } else {
+            dltTopic = properties.getTopics().getLogsDeadLetter();
+        }
         TopicPartition targetPartition = new TopicPartition(dltTopic, Math.max(0, record.partition()));
 
         String rawValue = record.value() != null ? String.valueOf(record.value()) : null;

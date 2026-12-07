@@ -8,6 +8,7 @@ import com.incidentiq.detection.application.command.CreateDetectionRuleCommand;
 import com.incidentiq.detection.application.command.SimulateDetectionRuleCommand;
 import com.incidentiq.detection.application.command.UpdateDetectionRuleCommand;
 import com.incidentiq.detection.application.port.in.DetectionManagementUseCase;
+import com.incidentiq.detection.application.port.in.DetectionQueryPort;
 import com.incidentiq.detection.application.port.out.DetectionCandidateRepositoryPort;
 import com.incidentiq.detection.application.port.out.DetectionConfigPort;
 import com.incidentiq.detection.application.port.out.DetectionEvidenceRepositoryPort;
@@ -48,6 +49,9 @@ import com.incidentiq.ingestion.application.port.in.LogHistoryQueryPort;
 import com.incidentiq.ingestion.application.port.in.LogHistoryQueryPort.HistoricalLogSample;
 import com.incidentiq.project.application.port.in.ProjectAccessPort;
 import com.incidentiq.project.domain.model.ProjectPermission;
+import com.incidentiq.reliability.application.port.DistributedCachePort;
+import com.incidentiq.reliability.application.support.PostCommitCacheInvalidation;
+import com.incidentiq.reliability.domain.CacheKeyBuilder;
 import com.incidentiq.service.application.port.in.ServiceDirectoryPort;
 import java.time.Clock;
 import java.time.Duration;
@@ -59,11 +63,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class DetectionManagementService implements DetectionManagementUseCase {
+public class DetectionManagementService implements DetectionManagementUseCase, DetectionQueryPort {
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_SIMULATION_SAMPLES = 50;
@@ -79,6 +84,7 @@ public class DetectionManagementService implements DetectionManagementUseCase {
     private final RecordResourceAuditUseCase resourceAuditUseCase;
     private final Clock clock;
     private final ErrorFingerprintGenerator fingerprintGenerator = new ErrorFingerprintGenerator();
+    private DistributedCachePort cachePort;
 
     public DetectionManagementService(
             ProjectAccessPort projectAccessPort,
@@ -102,6 +108,11 @@ public class DetectionManagementService implements DetectionManagementUseCase {
         this.config = config;
         this.resourceAuditUseCase = resourceAuditUseCase;
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    public void setCachePort(DistributedCachePort cachePort) {
+        this.cachePort = cachePort;
     }
 
     @Override
@@ -149,6 +160,7 @@ public class DetectionManagementService implements DetectionManagementUseCase {
         DetectionRule saved = ruleRepository.saveNew(rule);
         recordRuleAudit(cmd.actingUserId(), saved, ResourceAuditAction.DETECTION_RULE_CREATED,
                 Map.of("ruleType", saved.ruleType().name(), "revision", saved.revision()));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, saved.projectId());
         return DetectionRuleResult.from(saved, resolveServiceName(saved.projectId(), saved.serviceId()));
     }
 
@@ -191,6 +203,7 @@ public class DetectionManagementService implements DetectionManagementUseCase {
         DetectionRule saved = ruleRepository.update(revised);
         recordRuleAudit(cmd.actingUserId(), saved, ResourceAuditAction.DETECTION_RULE_UPDATED,
                 Map.of("newRevision", saved.revision()));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, saved.projectId());
         return DetectionRuleResult.from(saved, resolveServiceName(saved.projectId(), saved.serviceId()));
     }
 
@@ -225,6 +238,7 @@ public class DetectionManagementService implements DetectionManagementUseCase {
                 : ResourceAuditAction.DETECTION_RULE_SUPPRESSED;
         recordRuleAudit(actingUserId, updated, action,
                 Map.of("suppressedUntil", suppressedUntil != null ? suppressedUntil.toString() : "CLEARED"));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, projectId);
         return DetectionRuleResult.from(updated, resolveServiceName(projectId, updated.serviceId()));
     }
 
@@ -299,6 +313,17 @@ public class DetectionManagementService implements DetectionManagementUseCase {
     @Transactional(readOnly = true)
     public DetectionRuleResult getRule(UUID projectId, UUID ruleId, UUID actingUserId) {
         projectAccessPort.requireAccess(projectId, actingUserId, ProjectPermission.VIEW_DETECTIONS);
+        if (cachePort != null) {
+            return cachePort.getOrLoad(
+                    CacheKeyBuilder.detectionRule(projectId, ruleId, 0),
+                    Duration.ofMinutes(10),
+                    DetectionRuleResult.class,
+                    () -> {
+                        DetectionRule rule = ruleRepository.findByIdAndProjectId(ruleId, projectId)
+                                .orElseThrow(() -> new DetectionRuleNotFoundException("Detection rule not found"));
+                        return DetectionRuleResult.from(rule, resolveServiceName(projectId, rule.serviceId()));
+                    });
+        }
         DetectionRule rule = ruleRepository.findByIdAndProjectId(ruleId, projectId)
                 .orElseThrow(() -> new DetectionRuleNotFoundException("Detection rule not found"));
         return DetectionRuleResult.from(rule, resolveServiceName(projectId, rule.serviceId()));
@@ -470,6 +495,7 @@ public class DetectionManagementService implements DetectionManagementUseCase {
                 .orElseThrow(() -> new DetectionRuleNotFoundException("Detection rule not found"));
         DetectionRule updated = ruleRepository.update(existing.withStatus(targetStatus, Instant.now(clock)));
         recordRuleAudit(actingUserId, updated, action, Map.of("status", updated.status().name()));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, projectId);
         return DetectionRuleResult.from(updated, resolveServiceName(projectId, updated.serviceId()));
     }
 
@@ -513,6 +539,48 @@ public class DetectionManagementService implements DetectionManagementUseCase {
                 c.occurrenceCount(), c.windowStart(), c.windowEnd(), c.firstDetectedAt(),
                 c.lastObservedAt(), c.recoveredAt(), c.recoveryReason()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<DetectionCandidateResult> findCandidateById(UUID projectId, UUID candidateId) {
+        if (projectId == null || candidateId == null) {
+            return java.util.Optional.empty();
+        }
+        return candidateRepository.findByIdAndProjectId(candidateId, projectId)
+                .map(c -> toCandidateResult(c, resolveServiceName(projectId, c.serviceId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<DetectionCandidateResult> findActiveCandidateByEpisodeId(UUID projectId, UUID episodeId) {
+        if (projectId == null || episodeId == null) {
+            return java.util.Optional.empty();
+        }
+        return candidateRepository.findActiveByEpisodeId(episodeId)
+                .filter(c -> projectId.equals(c.projectId()))
+                .map(c -> toCandidateResult(c, resolveServiceName(projectId, c.serviceId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<DetectionRuleSummary> findRuleSummary(UUID projectId, UUID ruleId) {
+        if (projectId == null || ruleId == null) {
+            return java.util.Optional.empty();
+        }
+        return ruleRepository.findByIdAndProjectId(ruleId, projectId)
+                .map(r -> new DetectionRuleSummary(
+                        r.id(),
+                        r.projectId(),
+                        r.name(),
+                        r.description(),
+                        r.ruleType().name(),
+                        r.status().name(),
+                        r.windowSeconds(),
+                        r.cooldownSeconds(),
+                        r.severity().name(),
+                        r.revision()
+                ));
     }
 
     private double extractThreshold(RuleType type, String json) {

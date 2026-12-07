@@ -1,0 +1,38 @@
+{
+  "uid": "incidentiq-detection",
+  "title": "IncidentIQ - Incident Detection",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Detection Pipeline Throughput",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(incidentiq_detection_events_processed_total[1m])", "legendFormat": "processed", "refId": "A" },
+        { "expr": "rate(incidentiq_detection_rules_evaluated_total[1m])", "legendFormat": "rules_evaluated", "refId": "B" },
+        { "expr": "rate(incidentiq_detection_rules_triggered_total[1m])", "legendFormat": "rules_triggered", "refId": "C" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Detection Candidates & Recoveries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(incidentiq_detection_candidates_created_total[1m])", "legendFormat": "created", "refId": "A" },
+        { "expr": "rate(incidentiq_detection_candidates_suppressed_total[1m])", "legendFormat": "suppressed", "refId": "B" },
+        { "expr": "rate(incidentiq_detection_episodes_recovered_total[1m])", "legendFormat": "recovered", "refId": "C" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Detection Evaluation Latency p99 (s)",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 7 },
+      "targets": [{ "expr": "histogram_quantile(0.99, sum by (le) (rate(incidentiq_detection_processing_duration_seconds_bucket[5m])))", "legendFormat": "p99", "refId": "A" }]
+    }
+  ]
+}

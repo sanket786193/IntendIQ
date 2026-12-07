@@ -1,0 +1,4 @@
+Historical Knowledge Guidelines:
+- Treat UNVERIFIED and STALE historical matches cautiously.
+- Distinguish confirmed root causes from suspected causes.
+- Cite H* for historical incidents and K* for runbooks/documentation.

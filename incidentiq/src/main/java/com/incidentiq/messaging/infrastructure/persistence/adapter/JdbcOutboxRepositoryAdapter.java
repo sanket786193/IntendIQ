@@ -28,7 +28,7 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
             id, event_type, schema_version, aggregate_type, aggregate_id,
             project_id, service_id, topic, partition_key, payload::text AS payload_text,
             status, attempt_count, next_attempt_at, claimed_by, claim_token,
-            claimed_until, created_at, published_at, last_error, replay_count, version
+            claimed_until, created_at, published_at, last_error, replay_count, version, event_sequence
             """;
 
     private static final String FIND_BY_ID_SQL = "SELECT " + COLUMNS + " FROM outbox_events WHERE id = ?";
@@ -55,7 +55,7 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
                 o.id, o.event_type, o.schema_version, o.aggregate_type, o.aggregate_id,
                 o.project_id, o.service_id, o.topic, o.partition_key, o.payload::text AS payload_text,
                 o.status, o.attempt_count, o.next_attempt_at, o.claimed_by, o.claim_token,
-                o.claimed_until, o.created_at, o.published_at, o.last_error, o.replay_count, o.version
+                o.claimed_until, o.created_at, o.published_at, o.last_error, o.replay_count, o.version, o.event_sequence
             """;
 
     private static final String MARK_PUBLISHED_SQL = """
@@ -145,7 +145,7 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
                 id, event_type, schema_version, aggregate_type, aggregate_id,
                 project_id, service_id, topic, partition_key, payload::text AS payload_text,
                 status, attempt_count, next_attempt_at, claimed_by, claim_token,
-                claimed_until, created_at, published_at, last_error, replay_count, version
+                claimed_until, created_at, published_at, last_error, replay_count, version, event_sequence
             """;
 
     private static final String DELETE_PUBLISHED_BATCH_SQL = """
@@ -182,16 +182,16 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
                 INSERT INTO outbox_events (
                     id, event_type, schema_version, aggregate_type, aggregate_id,
                     project_id, service_id, topic, partition_key, payload,
-                    status, attempt_count, next_attempt_at, created_at, replay_count, version
+                    status, attempt_count, next_attempt_at, created_at, replay_count, version, event_sequence
                 ) VALUES 
                 """);
-        List<Object> params = new ArrayList<>(events.size() * 16);
+        List<Object> params = new ArrayList<>(events.size() * 17);
         for (int i = 0; i < events.size(); i++) {
             OutboxEvent e = events.get(i);
             if (i > 0) {
                 sql.append(", ");
             }
-            sql.append("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)");
+            sql.append("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)");
             params.add(e.id());
             params.add(e.eventType());
             params.add(e.schemaVersion());
@@ -208,8 +208,9 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
             params.add(toUtc(e.createdAt()));
             params.add(e.replayCount());
             params.add(e.version());
+            params.add(e.eventSequence());
         }
-        sql.append(" ON CONFLICT (aggregate_type, aggregate_id, event_type) DO NOTHING");
+        sql.append(" ON CONFLICT (aggregate_type, aggregate_id, event_type, event_sequence) DO NOTHING");
 
         try {
             jdbcTemplate.update(sql.toString(), params.toArray());
@@ -352,7 +353,8 @@ public class JdbcOutboxRepositoryAdapter implements OutboxRepositoryPort {
                 toInstant(rs.getObject("published_at", OffsetDateTime.class)),
                 rs.getString("last_error"),
                 rs.getInt("replay_count"),
-                rs.getLong("version")
+                rs.getLong("version"),
+                rs.getLong("event_sequence")
         );
     }
 

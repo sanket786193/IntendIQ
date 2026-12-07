@@ -82,6 +82,38 @@ public class MessagingProperties {
         private String logsDeadLetter = "incidentiq.logs.ingested.v1.DLT";
         @NotBlank
         private String incidentsDetected = "incidentiq.incidents.detected.v1";
+        @NotBlank
+        private String incidentsDetectedDeadLetter = "incidentiq.incidents.detected.v1.DLT";
+        @NotBlank
+        private String incidentsCreated = "incidentiq.incidents.created.v1";
+        @NotBlank
+        private String incidentsUpdated = "incidentiq.incidents.updated.v1";
+        @NotBlank
+        private String analysisRequested = "incidentiq.analysis.requested.v1";
+        @NotBlank
+        private String analysisRequestedDeadLetter = "incidentiq.analysis.requested.v1.DLT";
+        @NotBlank
+        private String analysisCompleted = "incidentiq.analysis.completed.v1";
+        @NotBlank
+        private String analysisFailed = "incidentiq.analysis.failed.v1";
+        @NotBlank
+        private String knowledgeIndexingRequested = "incidentiq.knowledge.indexing.requested.v1";
+        @NotBlank
+        private String knowledgeIndexingRequestedDeadLetter = "incidentiq.knowledge.indexing.requested.v1.DLT";
+        @NotBlank
+        private String knowledgeIndexingCompleted = "incidentiq.knowledge.indexing.completed.v1";
+        @NotBlank
+        private String knowledgeIndexingFailed = "incidentiq.knowledge.indexing.failed.v1";
+        @NotBlank
+        private String knowledgeDeleted = "incidentiq.knowledge.deleted.v1";
+        @NotBlank
+        private String notificationsRequested = "incidentiq.notifications.requested.v1";
+        @NotBlank
+        private String notificationsRequestedDeadLetter = "incidentiq.notifications.requested.v1.DLT";
+        @NotBlank
+        private String notificationsCompleted = "incidentiq.notifications.completed.v1";
+        @NotBlank
+        private String notificationsFailed = "incidentiq.notifications.failed.v1";
         private boolean autoCreate = true;
         @Min(1)
         private int partitions = 3;
@@ -100,6 +132,38 @@ public class MessagingProperties {
         public void setLogsDeadLetter(String logsDeadLetter) { this.logsDeadLetter = logsDeadLetter; }
         public String getIncidentsDetected() { return incidentsDetected; }
         public void setIncidentsDetected(String incidentsDetected) { this.incidentsDetected = incidentsDetected; }
+        public String getIncidentsDetectedDeadLetter() { return incidentsDetectedDeadLetter; }
+        public void setIncidentsDetectedDeadLetter(String incidentsDetectedDeadLetter) { this.incidentsDetectedDeadLetter = incidentsDetectedDeadLetter; }
+        public String getIncidentsCreated() { return incidentsCreated; }
+        public void setIncidentsCreated(String incidentsCreated) { this.incidentsCreated = incidentsCreated; }
+        public String getIncidentsUpdated() { return incidentsUpdated; }
+        public void setIncidentsUpdated(String incidentsUpdated) { this.incidentsUpdated = incidentsUpdated; }
+        public String getAnalysisRequested() { return analysisRequested; }
+        public void setAnalysisRequested(String analysisRequested) { this.analysisRequested = analysisRequested; }
+        public String getAnalysisRequestedDeadLetter() { return analysisRequestedDeadLetter; }
+        public void setAnalysisRequestedDeadLetter(String analysisRequestedDeadLetter) { this.analysisRequestedDeadLetter = analysisRequestedDeadLetter; }
+        public String getAnalysisCompleted() { return analysisCompleted; }
+        public void setAnalysisCompleted(String analysisCompleted) { this.analysisCompleted = analysisCompleted; }
+        public String getAnalysisFailed() { return analysisFailed; }
+        public void setAnalysisFailed(String analysisFailed) { this.analysisFailed = analysisFailed; }
+        public String getKnowledgeIndexingRequested() { return knowledgeIndexingRequested; }
+        public void setKnowledgeIndexingRequested(String knowledgeIndexingRequested) { this.knowledgeIndexingRequested = knowledgeIndexingRequested; }
+        public String getKnowledgeIndexingRequestedDeadLetter() { return knowledgeIndexingRequestedDeadLetter; }
+        public void setKnowledgeIndexingRequestedDeadLetter(String knowledgeIndexingRequestedDeadLetter) { this.knowledgeIndexingRequestedDeadLetter = knowledgeIndexingRequestedDeadLetter; }
+        public String getKnowledgeIndexingCompleted() { return knowledgeIndexingCompleted; }
+        public void setKnowledgeIndexingCompleted(String knowledgeIndexingCompleted) { this.knowledgeIndexingCompleted = knowledgeIndexingCompleted; }
+        public String getKnowledgeIndexingFailed() { return knowledgeIndexingFailed; }
+        public void setKnowledgeIndexingFailed(String knowledgeIndexingFailed) { this.knowledgeIndexingFailed = knowledgeIndexingFailed; }
+        public String getKnowledgeDeleted() { return knowledgeDeleted; }
+        public void setKnowledgeDeleted(String knowledgeDeleted) { this.knowledgeDeleted = knowledgeDeleted; }
+        public String getNotificationsRequested() { return notificationsRequested; }
+        public void setNotificationsRequested(String notificationsRequested) { this.notificationsRequested = notificationsRequested; }
+        public String getNotificationsRequestedDeadLetter() { return notificationsRequestedDeadLetter; }
+        public void setNotificationsRequestedDeadLetter(String notificationsRequestedDeadLetter) { this.notificationsRequestedDeadLetter = notificationsRequestedDeadLetter; }
+        public String getNotificationsCompleted() { return notificationsCompleted; }
+        public void setNotificationsCompleted(String notificationsCompleted) { this.notificationsCompleted = notificationsCompleted; }
+        public String getNotificationsFailed() { return notificationsFailed; }
+        public void setNotificationsFailed(String notificationsFailed) { this.notificationsFailed = notificationsFailed; }
         public boolean isAutoCreate() { return autoCreate; }
         public void setAutoCreate(boolean autoCreate) { this.autoCreate = autoCreate; }
         public int getPartitions() { return partitions; }

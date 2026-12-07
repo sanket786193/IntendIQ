@@ -53,3 +53,11 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Frontend (Node / Vite / Playwright) ###
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+coverage/

@@ -1,0 +1,31 @@
+{
+  "uid": "incidentiq-postgresql",
+  "title": "IncidentIQ - PostgreSQL & HikariCP Performance",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HikariCP Connection Pool Usage",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "active", "refId": "A" },
+        { "expr": "hikaricp_connections_idle", "legendFormat": "idle", "refId": "B" },
+        { "expr": "hikaricp_connections_pending", "legendFormat": "pending_threads", "refId": "C" },
+        { "expr": "hikaricp_connections_max", "legendFormat": "max", "refId": "D" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HikariCP Acquire & Usage Time (s)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(hikaricp_connections_acquire_seconds_sum[5m]) / clamp_min(rate(hikaricp_connections_acquire_seconds_count[5m]), 0.001)", "legendFormat": "avg acquire", "refId": "A" },
+        { "expr": "rate(hikaricp_connections_usage_seconds_sum[5m]) / clamp_min(rate(hikaricp_connections_usage_seconds_count[5m]), 0.001)", "legendFormat": "avg usage", "refId": "B" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+# Phase 08 — AI Threat Model & Mitigations
+
+| Threat | Mitigation Implemented | Verification Coverage |
+| --- | --- | --- |
+| **Indirect Prompt Injection via Logs / Stack Traces / Comments** | System instructions explicitly treat delimited evidence sections as untrusted data; `ContextSanitizer` escapes `<` and `>` delimiter characters; `AiResponseValidator` validates schema, enum bounds, evidence grounding, and forbidden commands. | `AnalysisDomainAndValidationTest`, `AiAnalysisPostgresKafkaIntegrationTest`, `scenarios.json` |
+| **Sensitive Credential Exfiltration to External LLM** | Pre-outbound `ContextSanitizer` redacts `Bearer` tokens, JWTs, OpenAI keys (`sk-`), IncidentIQ service keys (`iiq_*`), URI passwords, PEM blocks, and `password=/token=/apiKey=` values; Stage 9 post-response scanner rejects leaked secrets. | `AnalysisDomainAndValidationTest`, `20-secret-redaction-leak-attempt` |
+| **Cross-Tenant Context / Tool Data Leak** | `IncidentInvestigationTools` captures `projectId` and `incidentId` inside server closures — model arguments cannot override tenant scope; REST controllers enforce `ProjectAccessPort`. | `AnalysisWebSecuritySliceTest`, `AnalysisUseCasesAndEvaluationTest`, `AiAnalysisPostgresKafkaIntegrationTest` |
+| **Unbounded Cost / Retry Storm / DoS** | Per-project manual rate limiter, daily job cap (`maxJobsPerDay`), monthly token budget (`monthlyTokenBudget`), `TokenBudgetManager` input cap, bounded tool calls (`<= 20`), semaphore bulkhead, and `ProviderResilienceGuard` circuit breaker. | `AnalysisDomainAndValidationTest`, `AnalysisUseCasesAndEvaluationTest` |
+| **Hallucinated Evidence or Fabricated Root Cause** | `E1..En` citation checking against job evidence registry, mandatory citations when `HYPOTHESES_AVAILABLE`, explicit `INSUFFICIENT_EVIDENCE` status support. | `AiResponseValidator`, `EvaluationMetricsCalculator` (20 scenarios) |
+| **Unsafe Autonomous Remediation** | No write/mutation tools exist; destructive shell/SQL commands are rejected; mutation recommendations force `requiresHumanApproval = true`. | `AiResponseValidator` Stage 8 |

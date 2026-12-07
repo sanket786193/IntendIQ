@@ -21,6 +21,16 @@ credentials.json
 target/
 **/target/
 
+# Frontend dependencies & build outputs
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+playwright-report/
+test-results/
+coverage/
+
 # Logs
 *.log
 

@@ -94,7 +94,12 @@ class DetectionAlgorithmAndFingerprintTest {
         assertThat(latencyResult.observedValue()).isEqualTo(12.0);
 
         // Critical event triggers on 1 matching critical log, not plain ERROR
-        DetectionRule critRule = rule(RuleType.CRITICAL_EVENT, ThresholdConfig.forCriticalEvent(), 60, 1, IncidentSeverity.CRITICAL);
+        DetectionRule critRule = new DetectionRule(
+                UUID.randomUUID(), PROJECT_ID, null, "Rule-CRITICAL_EVENT", null,
+                RuleType.CRITICAL_EVENT, RuleStatus.ACTIVE, "PRODUCTION", RuleCondition.empty(),
+                GroupingStrategy.ERROR_FINGERPRINT, ThresholdConfig.forCriticalEvent(),
+                60, 1, IncidentSeverity.CRITICAL, 300, null, null, 1, USER_ID, T0, T0, 0L
+        );
         DetectionEventInput plainError = event(UUID.randomUUID(), "ERROR", "Minor error", null, null, null, null);
         assertThat(ObservationClassifier.classify(critRule, plainError).kind()).isEqualTo(ObservationKind.IGNORED);
         DetectionEventInput fatal = event(UUID.randomUUID(), "FATAL", "OOM", null, null, null, null);

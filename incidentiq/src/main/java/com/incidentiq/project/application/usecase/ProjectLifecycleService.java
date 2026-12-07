@@ -35,14 +35,20 @@ import com.incidentiq.project.domain.model.ProjectId;
 import com.incidentiq.project.domain.model.ProjectMember;
 import com.incidentiq.project.domain.model.ProjectPermission;
 import com.incidentiq.project.domain.model.ProjectRole;
+import com.incidentiq.project.domain.model.ProjectStatus;
+import com.incidentiq.reliability.application.port.DistributedCachePort;
+import com.incidentiq.reliability.application.support.PostCommitCacheInvalidation;
+import com.incidentiq.reliability.domain.CacheKeyBuilder;
 import com.incidentiq.user.application.port.in.UserLookupPort;
 import com.incidentiq.user.application.result.UserIdentityView;
 import com.incidentiq.user.domain.model.UserId;
 import com.incidentiq.user.domain.model.UserStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +70,7 @@ public class ProjectLifecycleService implements
     private final QueryProjectAuditUseCase queryAuditUseCase;
     private final ProjectEventPublisherPort eventPublisher;
     private final Clock clock;
+    private DistributedCachePort cachePort;
 
     public ProjectLifecycleService(
             ProjectRepositoryPort projectRepository,
@@ -83,6 +90,11 @@ public class ProjectLifecycleService implements
         this.queryAuditUseCase = queryAuditUseCase;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    public void setCachePort(DistributedCachePort cachePort) {
+        this.cachePort = cachePort;
     }
 
     @Override
@@ -139,6 +151,28 @@ public class ProjectLifecycleService implements
         ProjectAccessContext access = authorizationService.requireAccess(
                 projectId, actingUserId, ProjectPermission.VIEW_PROJECT
         );
+        if (cachePort != null) {
+            CachedProjectMetadata cached = cachePort.getOrLoad(
+                    CacheKeyBuilder.projectMetadata(projectId),
+                    Duration.ofMinutes(10),
+                    CachedProjectMetadata.class,
+                    () -> {
+                        Project project = projectRepository.findById(ProjectId.of(projectId))
+                                .orElseThrow(() -> new ProjectNotFoundException("Project not found"));
+                        return new CachedProjectMetadata(
+                                project.getId().value(),
+                                project.getName(),
+                                project.getSlug(),
+                                project.getDescription(),
+                                project.getStatus(),
+                                project.getCreatedAt(),
+                                project.getUpdatedAt(),
+                                project.getArchivedAt());
+                    });
+            return new ProjectResult(
+                    cached.id(), cached.name(), cached.slug(), cached.description(),
+                    cached.status(), access.memberRole(), cached.createdAt(), cached.updatedAt(), cached.archivedAt());
+        }
         Project project = projectRepository.findById(ProjectId.of(projectId))
                 .orElseThrow(() -> new ProjectNotFoundException("Project not found"));
         return ProjectResult.from(project, access.memberRole());
@@ -182,6 +216,7 @@ public class ProjectLifecycleService implements
         eventPublisher.publish(new ProjectUpdated(
                 UUID.randomUUID(), updated.getId().value(), command.actingUserId(), now
         ));
+        PostCommitCacheInvalidation.evictKeyAfterCommit(cachePort, CacheKeyBuilder.projectMetadata(updated.getId().value()));
 
         return ProjectResult.from(updated, access.memberRole());
     }
@@ -213,6 +248,7 @@ public class ProjectLifecycleService implements
         eventPublisher.publish(new ProjectArchived(
                 UUID.randomUUID(), updated.getId().value(), actingUserId, now
         ));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, updated.getId().value());
 
         return ProjectResult.from(updated, access.memberRole());
     }
@@ -244,8 +280,21 @@ public class ProjectLifecycleService implements
         eventPublisher.publish(new ProjectRestored(
                 UUID.randomUUID(), updated.getId().value(), actingUserId, now
         ));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, updated.getId().value());
 
         return ProjectResult.from(updated, access.memberRole());
+    }
+
+    private record CachedProjectMetadata(
+            UUID id,
+            String name,
+            String slug,
+            String description,
+            ProjectStatus status,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant archivedAt
+    ) {
     }
 
     @Override

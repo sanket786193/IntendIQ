@@ -1,0 +1,30 @@
+{
+  "uid": "incidentiq-redis-cache",
+  "title": "IncidentIQ - Redis Cache & Rate Limiting",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Cache Hits / Misses / Fallbacks",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (category) (rate(incidentiq_cache_operations_total{outcome=\"hit\"}[1m]))", "legendFormat": "hit {{category}}", "refId": "A" },
+        { "expr": "sum by (category) (rate(incidentiq_cache_operations_total{outcome=\"miss\"}[1m]))", "legendFormat": "miss {{category}}", "refId": "B" },
+        { "expr": "sum by (category) (rate(incidentiq_cache_operations_total{outcome=\"fallback\"}[1m]))", "legendFormat": "fallback {{category}}", "refId": "C" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Distributed Rate Limit Rejections & Fallbacks",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (category) (rate(incidentiq_ratelimit_decisions_total{outcome=\"rejected\"}[1m]))", "legendFormat": "rejected {{category}}", "refId": "A" },
+        { "expr": "sum by (category, mode) (rate(incidentiq_ratelimit_fallbacks_total[1m]))", "legendFormat": "fallback {{category}} {{mode}}", "refId": "B" }
+      ]
+    }
+  ]
+}

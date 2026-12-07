@@ -25,8 +25,40 @@ public record OutboxEvent(
         Instant publishedAt,
         String lastError,
         int replayCount,
-        long version
+        long version,
+        long eventSequence
 ) {
+    public OutboxEvent(
+            UUID id,
+            String eventType,
+            int schemaVersion,
+            String aggregateType,
+            UUID aggregateId,
+            UUID projectId,
+            UUID serviceId,
+            String topic,
+            String partitionKey,
+            String payloadJson,
+            OutboxStatus status,
+            int attemptCount,
+            Instant nextAttemptAt,
+            String claimedBy,
+            UUID claimToken,
+            Instant claimedUntil,
+            Instant createdAt,
+            Instant publishedAt,
+            String lastError,
+            int replayCount,
+            long version
+    ) {
+        this(
+                id, eventType, schemaVersion, aggregateType, aggregateId, projectId, serviceId,
+                topic, partitionKey, payloadJson, status, attemptCount, nextAttemptAt,
+                claimedBy, claimToken, claimedUntil, createdAt, publishedAt, lastError,
+                replayCount, version, 0L
+        );
+    }
+
     public OutboxEvent {
         Objects.requireNonNull(id, "id must not be null");
         if (eventType == null || eventType.isBlank()) {

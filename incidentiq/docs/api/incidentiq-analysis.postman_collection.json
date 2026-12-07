@@ -1,0 +1,126 @@
+{
+  "info": {
+    "name": "IncidentIQ - Phase 08 AI Root Cause Analysis",
+    "description": "End-to-end Postman collection for AI incident investigations, evidence verification, human feedback, and project AI configuration & token usage reporting.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "incidentId", "value": "" },
+    { "key": "jobId", "value": "" },
+    { "key": "analysisId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Configure Project AI Settings (OWNER/MAINTAINER)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/ai/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"aiEnabled\": true,\n  \"autoAnalysisEnabled\": true,\n  \"eligibleSeverities\": [\"HIGH\", \"CRITICAL\"],\n  \"preferredProvider\": \"OPENAI\",\n  \"preferredModel\": \"gpt-4.1-mini\",\n  \"monthlyTokenBudget\": 1000000,\n  \"maxJobsPerDay\": 100\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Request Manual AI Investigation (202 Accepted)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "manual-rca-demo-1" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"investigationType\": \"ROOT_CAUSE_ANALYSIS\",\n  \"includeTimeline\": true,\n  \"includeRelatedTraceLogs\": true,\n  \"reason\": \"Investigate elevated DB pool timeout burst\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Poll Investigation Job Status",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/jobs/{{jobId}}"
+      }
+    },
+    {
+      "name": "4. List Incident Analyses",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses?page=0&size=20"
+      }
+    },
+    {
+      "name": "5. Get Specific Analysis Result",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/{{analysisId}}"
+      }
+    },
+    {
+      "name": "6. Get Registered Investigation Evidence References",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/{{analysisId}}/evidence"
+      }
+    },
+    {
+      "name": "7. Submit Human Feedback on Analysis",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/{{analysisId}}/feedback",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"feedbackType\": \"HELPFUL\",\n  \"rating\": 5,\n  \"comments\": \"Confirmed HikariPool saturation against pg_stat_activity metrics.\"\n}"
+        }
+      }
+    },
+    {
+      "name": "8. Cancel Pending or Running Investigation Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/jobs/{{jobId}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Superseded by fresh post-mitigation telemetry\"\n}"
+        }
+      }
+    },
+    {
+      "name": "9. Retry Failed/Cancelled Job",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses/jobs/{{jobId}}/retry"
+      }
+    },
+    {
+      "name": "10. Get Project AI Token Usage & Cost Summary",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/ai/usage"
+      }
+    }
+  ]
+}

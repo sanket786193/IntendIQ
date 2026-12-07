@@ -35,11 +35,107 @@ public class MessagingConfigAdapter implements MessagingConfigPort {
     }
 
     @Override
+    public String incidentsDetectedDeadLetterTopic() {
+        return properties.getTopics().getIncidentsDetectedDeadLetter();
+    }
+
+    @Override
+    public String incidentsCreatedTopic() {
+        return properties.getTopics().getIncidentsCreated();
+    }
+
+    @Override
+    public String incidentsUpdatedTopic() {
+        return properties.getTopics().getIncidentsUpdated();
+    }
+
+    @Override
+    public String analysisRequestedTopic() {
+        return properties.getTopics().getAnalysisRequested();
+    }
+
+    @Override
+    public String analysisRequestedDeadLetterTopic() {
+        return properties.getTopics().getAnalysisRequestedDeadLetter();
+    }
+
+    @Override
+    public String analysisCompletedTopic() {
+        return properties.getTopics().getAnalysisCompleted();
+    }
+
+    @Override
+    public String analysisFailedTopic() {
+        return properties.getTopics().getAnalysisFailed();
+    }
+
+    @Override
+    public String knowledgeIndexingRequestedTopic() {
+        return properties.getTopics().getKnowledgeIndexingRequested();
+    }
+
+    @Override
+    public String knowledgeIndexingRequestedDeadLetterTopic() {
+        return properties.getTopics().getKnowledgeIndexingRequestedDeadLetter();
+    }
+
+    @Override
+    public String knowledgeIndexingCompletedTopic() {
+        return properties.getTopics().getKnowledgeIndexingCompleted();
+    }
+
+    @Override
+    public String knowledgeIndexingFailedTopic() {
+        return properties.getTopics().getKnowledgeIndexingFailed();
+    }
+
+    @Override
+    public String knowledgeDeletedTopic() {
+        return properties.getTopics().getKnowledgeDeleted();
+    }
+
+    @Override
+    public String notificationsRequestedTopic() {
+        return properties.getTopics().getNotificationsRequested();
+    }
+
+    @Override
+    public String notificationsRequestedDeadLetterTopic() {
+        return properties.getTopics().getNotificationsRequestedDeadLetter();
+    }
+
+    @Override
+    public String notificationsCompletedTopic() {
+        return properties.getTopics().getNotificationsCompleted();
+    }
+
+    @Override
+    public String notificationsFailedTopic() {
+        return properties.getTopics().getNotificationsFailed();
+    }
+
+    @Override
     public Set<String> allowedTopics() {
         return Set.of(
                 properties.getTopics().getLogsIngested(),
                 properties.getTopics().getLogsDeadLetter(),
-                properties.getTopics().getIncidentsDetected()
+                properties.getTopics().getIncidentsDetected(),
+                properties.getTopics().getIncidentsDetectedDeadLetter(),
+                properties.getTopics().getIncidentsCreated(),
+                properties.getTopics().getIncidentsUpdated(),
+                properties.getTopics().getAnalysisRequested(),
+                properties.getTopics().getAnalysisRequestedDeadLetter(),
+                properties.getTopics().getAnalysisCompleted(),
+                properties.getTopics().getAnalysisFailed(),
+                properties.getTopics().getKnowledgeIndexingRequested(),
+                properties.getTopics().getKnowledgeIndexingRequestedDeadLetter(),
+                properties.getTopics().getKnowledgeIndexingCompleted(),
+                properties.getTopics().getKnowledgeIndexingFailed(),
+                properties.getTopics().getKnowledgeDeleted(),
+                properties.getTopics().getNotificationsRequested(),
+                properties.getTopics().getNotificationsRequestedDeadLetter(),
+                properties.getTopics().getNotificationsCompleted(),
+                properties.getTopics().getNotificationsFailed()
         );
     }
 

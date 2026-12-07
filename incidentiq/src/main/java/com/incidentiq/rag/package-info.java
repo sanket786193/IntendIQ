@@ -1,4 +1,5 @@
 /**
- * RAG module: knowledge base document chunking, vector embeddings, pgvector storage, and historical incident retrieval.
+ * Phase 09 — Retrieval-Augmented Generation (RAG), Knowledge Base, Hybrid Retrieval,
+ * and pgvector integration module.
  */
 package com.incidentiq.rag;
