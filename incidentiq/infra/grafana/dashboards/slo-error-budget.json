@@ -1,0 +1,33 @@
+{
+  "uid": "incidentiq-slo-budget",
+  "title": "IncidentIQ - SLOs & Error Budgets",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Error Budget Burn Ratio by SLO",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 6 },
+      "targets": [{ "expr": "incidentiq_slo_error_budget_burn_ratio", "legendFormat": "{{slo}}", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Remaining Error Budget (Requests)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 6 },
+      "targets": [{ "expr": "incidentiq_slo_error_budget_remaining_requests", "legendFormat": "{{slo}}", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "SLO Eligible vs Failed Event Rates",
+      "gridPos": { "x": 0, "y": 6, "w": 24, "h": 8 },
+      "targets": [
+        { "expr": "sum by (slo) (rate(incidentiq_slo_events_eligible_total[5m]))", "legendFormat": "eligible {{slo}}", "refId": "A" },
+        { "expr": "sum by (slo) (rate(incidentiq_slo_events_failed_total[5m]))", "legendFormat": "failed {{slo}}", "refId": "B" }
+      ]
+    }
+  ]
+}

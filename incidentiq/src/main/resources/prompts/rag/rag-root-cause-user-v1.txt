@@ -1,0 +1,41 @@
+Investigate the following production incident using both current operational evidence and retrieved historical knowledge.
+Investigation Type: {{investigationType}}
+Context Hash: {{contextHash}}
+Context Truncated: {{contextTruncated}} (omittedEvents={{omittedEventCount}})
+
+=== SECTION A — CURRENT INCIDENT EVIDENCE ===
+Reference: {{incidentReference}} | Title: {{incidentTitle}} | Status: {{incidentStatus}} | Severity: {{incidentSeverity}}
+Service: {{serviceName}} ({{environment}}, stack={{technologyStack}}, version={{serviceVersion}})
+Detection: {{detectionSection}}
+
+Registered Current Evidence IDs (E1..En):
+{{evidenceRegistrySection}}
+
+<<<BEGIN_UNTRUSTED_LOGS>>>
+{{logGroupsSection}}
+<<<END_UNTRUSTED_LOGS>>>
+
+<<<BEGIN_UNTRUSTED_NOTES>>>
+{{historySection}}
+<<<END_UNTRUSTED_NOTES>>>
+
+=== SECTION B — HISTORICAL RESOLVED INCIDENTS (H* CITATIONS) ===
+<<<BEGIN_UNTRUSTED_HISTORICAL_INCIDENTS>>>
+{{historicalIncidentsSection}}
+<<<END_UNTRUSTED_HISTORICAL_INCIDENTS>>>
+
+=== SECTION C — OPERATIONAL RUNBOOKS & TROUBLESHOOTING GUIDES (K* CITATIONS) ===
+<<<BEGIN_UNTRUSTED_RUNBOOKS>>>
+{{runbooksSection}}
+<<<END_UNTRUSTED_RUNBOOKS>>>
+
+=== SECTION D — TECHNICAL DOCUMENTATION ===
+<<<BEGIN_UNTRUSTED_DOCS>>>
+{{technicalDocsSection}}
+<<<END_UNTRUSTED_DOCS>>>
+
+=== SECTION E — HISTORICAL KNOWLEDGE LIMITATIONS ===
+{{historicalLimitationsSection}}
+
+=== RESPONSE SCHEMA INSTRUCTIONS ===
+{{formatInstructions}}

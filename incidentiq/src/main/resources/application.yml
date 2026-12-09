@@ -18,7 +18,31 @@ spring:
     listener:
       auto-startup: false
   lifecycle:
-    timeout-per-shutdown-phase: 20s
+    timeout-per-shutdown-phase: ${SHUTDOWN_PHASE_TIMEOUT:25s}
+  datasource:
+    hikari:
+      pool-name: incidentiq-hikari-pool
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:25}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
+      max-lifetime: ${DB_MAX_LIFETIME_MS:1800000}
+      keepalive-time: ${DB_KEEPALIVE_TIME_MS:60000}
+      leak-detection-threshold: ${DB_LEAK_DETECTION_MS:10000}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: ${REDIS_TIMEOUT:1500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:1500ms}
+      lettuce:
+        pool:
+          enabled: true
+          max-active: ${REDIS_POOL_MAX_ACTIVE:16}
+          max-idle: ${REDIS_POOL_MAX_IDLE:8}
+          min-idle: ${REDIS_POOL_MIN_IDLE:2}
+          max-wait: 500ms
   ai:
     mcp:
       client:
@@ -34,18 +58,50 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:20}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:100}
+    max-connections: ${TOMCAT_MAX_CONNECTIONS:8192}
+    connection-timeout: ${TOMCAT_CONNECTION_TIMEOUT:10s}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info,prometheus,metrics
   endpoint:
     health:
-      show-details: never
+      show-details: when_authorized
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        incidentiq.ingestion.request.duration: true
+        incidentiq.ai.jobs.total.duration: true
+        incidentiq.detection.processing.duration: true
+        incidentiq.rag.search.duration: true
+        incidentiq.notifications.delivery.duration: true
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACE_SAMPLE_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
   health:
     redis:
-      enabled: false
+      enabled: ${INCIDENTIQ_REDIS_ENABLED:false}
 
 incidentiq:
   security:
@@ -73,6 +129,8 @@ incidentiq:
     cors:
       allowed-origins:
         - ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
+        - http://localhost:5173
+        - http://127.0.0.1:5173
     credential:
       max-active-per-service: ${SERVICE_CREDENTIAL_MAX_ACTIVE:5}
       default-expiration-days: ${SERVICE_CREDENTIAL_DEFAULT_DAYS:90}
@@ -112,6 +170,22 @@ incidentiq:
       logs-ingested: ${KAFKA_TOPIC_LOGS_INGESTED:incidentiq.logs.ingested.v1}
       logs-dead-letter: ${KAFKA_TOPIC_LOGS_DLT:incidentiq.logs.ingested.v1.DLT}
       incidents-detected: ${KAFKA_TOPIC_INCIDENTS_DETECTED:incidentiq.incidents.detected.v1}
+      incidents-detected-dead-letter: ${KAFKA_TOPIC_INCIDENTS_DETECTED_DLT:incidentiq.incidents.detected.v1.DLT}
+      incidents-created: ${KAFKA_TOPIC_INCIDENTS_CREATED:incidentiq.incidents.created.v1}
+      incidents-updated: ${KAFKA_TOPIC_INCIDENTS_UPDATED:incidentiq.incidents.updated.v1}
+      analysis-requested: ${KAFKA_TOPIC_ANALYSIS_REQUESTED:incidentiq.analysis.requested.v1}
+      analysis-requested-dead-letter: ${KAFKA_TOPIC_ANALYSIS_REQUESTED_DLT:incidentiq.analysis.requested.v1.DLT}
+      analysis-completed: ${KAFKA_TOPIC_ANALYSIS_COMPLETED:incidentiq.analysis.completed.v1}
+      analysis-failed: ${KAFKA_TOPIC_ANALYSIS_FAILED:incidentiq.analysis.failed.v1}
+      knowledge-indexing-requested: ${KAFKA_TOPIC_KNOWLEDGE_INDEXING_REQUESTED:incidentiq.knowledge.indexing.requested.v1}
+      knowledge-indexing-requested-dead-letter: ${KAFKA_TOPIC_KNOWLEDGE_INDEXING_REQUESTED_DLT:incidentiq.knowledge.indexing.requested.v1.DLT}
+      knowledge-indexing-completed: ${KAFKA_TOPIC_KNOWLEDGE_INDEXING_COMPLETED:incidentiq.knowledge.indexing.completed.v1}
+      knowledge-indexing-failed: ${KAFKA_TOPIC_KNOWLEDGE_INDEXING_FAILED:incidentiq.knowledge.indexing.failed.v1}
+      knowledge-deleted: ${KAFKA_TOPIC_KNOWLEDGE_DELETED:incidentiq.knowledge.deleted.v1}
+      notifications-requested: ${KAFKA_TOPIC_NOTIFICATIONS_REQUESTED:incidentiq.notifications.requested.v1}
+      notifications-requested-dead-letter: ${KAFKA_TOPIC_NOTIFICATIONS_REQUESTED_DLT:incidentiq.notifications.requested.v1.DLT}
+      notifications-completed: ${KAFKA_TOPIC_NOTIFICATIONS_COMPLETED:incidentiq.notifications.completed.v1}
+      notifications-failed: ${KAFKA_TOPIC_NOTIFICATIONS_FAILED:incidentiq.notifications.failed.v1}
       auto-create: ${MESSAGING_TOPICS_AUTO_CREATE:true}
       partitions: ${MESSAGING_TOPICS_PARTITIONS:3}
       replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:1}
@@ -180,3 +254,188 @@ incidentiq:
     simulation:
       max-duration: ${DETECTION_SIMULATION_MAX_DURATION:1h}
       max-events: ${DETECTION_SIMULATION_MAX_EVENTS:10000}
+  incident:
+    enabled: ${INCIDENT_MANAGEMENT_ENABLED:true}
+    consumer:
+      group-id: ${INCIDENT_CONSUMER_GROUP_ID:incidentiq-incident-management-v1}
+      concurrency: ${INCIDENT_CONSUMER_CONCURRENCY:3}
+    limits:
+      max-title-length: ${INCIDENT_MAX_TITLE_LENGTH:255}
+      max-description-length: ${INCIDENT_MAX_DESCRIPTION_LENGTH:10000}
+      max-comment-length: ${INCIDENT_MAX_COMMENT_LENGTH:5000}
+      max-evidence-per-incident: ${INCIDENT_MAX_EVIDENCE:100}
+      max-page-size: ${INCIDENT_MAX_PAGE_SIZE:200}
+    reporting:
+      default-period-days: ${INCIDENT_REPORTING_DEFAULT_DAYS:30}
+      max-period-days: ${INCIDENT_REPORTING_MAX_DAYS:365}
+  ai:
+    enabled: ${INCIDENTIQ_AI_ENABLED:false}
+    provider: ${INCIDENTIQ_AI_PROVIDER:ollama}
+    consumer:
+      group-id: ${INCIDENTIQ_AI_CONSUMER_GROUP_ID:incidentiq-ai-analysis-v1}
+      concurrency: ${INCIDENTIQ_AI_CONSUMER_CONCURRENCY:2}
+    automatic-analysis:
+      enabled: ${INCIDENTIQ_AI_AUTO_ENABLED:true}
+      eligible-severities:
+        - HIGH
+        - CRITICAL
+    jobs:
+      max-concurrent: ${INCIDENTIQ_AI_MAX_CONCURRENT_JOBS:2}
+      poll-interval: ${INCIDENTIQ_AI_JOB_POLL_INTERVAL:1s}
+      lease-duration: ${INCIDENTIQ_AI_JOB_LEASE_DURATION:120s}
+      max-attempts: ${INCIDENTIQ_AI_MAX_ATTEMPTS:3}
+      initial-backoff: ${INCIDENTIQ_AI_INITIAL_BACKOFF:5s}
+      max-backoff: ${INCIDENTIQ_AI_MAX_BACKOFF:5m}
+      manual-rate-limit-per-minute: ${INCIDENTIQ_AI_MANUAL_RATE_LIMIT:10}
+    context:
+      max-log-count: ${INCIDENTIQ_AI_MAX_LOG_COUNT:100}
+      max-evidence-items: ${INCIDENTIQ_AI_MAX_EVIDENCE_ITEMS:50}
+      max-input-tokens: ${INCIDENTIQ_AI_MAX_INPUT_TOKENS:8000}
+      max-output-tokens: ${INCIDENTIQ_AI_MAX_OUTPUT_TOKENS:2000}
+      max-build-duration: ${INCIDENTIQ_AI_MAX_CONTEXT_BUILD_DURATION:10s}
+    tools:
+      enabled: ${INCIDENTIQ_AI_TOOLS_ENABLED:false}
+      max-calls: ${INCIDENTIQ_AI_MAX_TOOL_CALLS:5}
+    provider-settings:
+      request-timeout: ${INCIDENTIQ_AI_REQUEST_TIMEOUT:60s}
+      circuit-breaker-failure-threshold: ${INCIDENTIQ_AI_CB_FAILURE_THRESHOLD:5}
+      circuit-breaker-open-duration: ${INCIDENTIQ_AI_CB_OPEN_DURATION:60s}
+      openai-api-key: ${OPENAI_API_KEY:}
+      openai-base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      openai-model: ${OPENAI_MODEL:gpt-4o-mini}
+      ollama-base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      ollama-model: ${OLLAMA_MODEL:llama3.2}
+    pricing:
+      version: ${INCIDENTIQ_AI_PRICING_VERSION:2026-12-v1}
+      openai-input-per-1k-usd: ${INCIDENTIQ_AI_OPENAI_INPUT_PER_1K_USD:0.00015}
+      openai-output-per-1k-usd: ${INCIDENTIQ_AI_OPENAI_OUTPUT_PER_1K_USD:0.00060}
+    evaluation:
+      live-provider-enabled: ${INCIDENTIQ_AI_EVAL_LIVE:false}
+  rag:
+    enabled: ${INCIDENTIQ_RAG_ENABLED:false}
+    consumer:
+      indexing-group-id: ${INCIDENTIQ_RAG_INDEXING_CONSUMER_GROUP:incidentiq-knowledge-indexing-v1}
+      historical-group-id: ${INCIDENTIQ_RAG_HISTORICAL_CONSUMER_GROUP:incidentiq-historical-knowledge-v1}
+      concurrency: ${INCIDENTIQ_RAG_CONSUMER_CONCURRENCY:2}
+    embedding:
+      provider: ${INCIDENTIQ_EMBEDDING_PROVIDER:ollama}
+      ollama-base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      ollama-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+      openai-api-key: ${OPENAI_API_KEY:}
+      openai-base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      openai-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${INCIDENTIQ_EMBEDDING_DIMENSIONS:768}
+      preprocessing-version: ${INCIDENTIQ_RAG_PREPROCESSING_VERSION:v1}
+      batch-size: ${INCIDENTIQ_RAG_EMBEDDING_BATCH_SIZE:32}
+      max-concurrent-requests: ${INCIDENTIQ_RAG_EMBEDDING_MAX_CONCURRENT:2}
+      request-timeout: ${INCIDENTIQ_RAG_EMBEDDING_TIMEOUT:60s}
+      openai-input-per-1k-usd: ${INCIDENTIQ_RAG_OPENAI_EMBEDDING_COST_PER_1K_USD:0.00002}
+    chunking:
+      strategy: ${INCIDENTIQ_RAG_CHUNKING_STRATEGY:HEADING_AWARE}
+      target-tokens: ${INCIDENTIQ_RAG_CHUNK_TARGET_TOKENS:500}
+      overlap-tokens: ${INCIDENTIQ_RAG_CHUNK_OVERLAP_TOKENS:75}
+      max-chunk-tokens: ${INCIDENTIQ_RAG_CHUNK_MAX_TOKENS:1000}
+      max-chunks-per-document: ${INCIDENTIQ_RAG_MAX_CHUNKS_PER_DOCUMENT:2000}
+    retrieval:
+      default-strategy: ${INCIDENTIQ_RAG_DEFAULT_STRATEGY:HYBRID}
+      semantic-candidate-count: ${INCIDENTIQ_RAG_SEMANTIC_CANDIDATES:30}
+      keyword-candidate-count: ${INCIDENTIQ_RAG_KEYWORD_CANDIDATES:30}
+      top-k: ${INCIDENTIQ_RAG_TOP_K:5}
+      rrf-k: ${INCIDENTIQ_RAG_RRF_K:60}
+      max-chunks-per-document: ${INCIDENTIQ_RAG_MAX_CHUNKS_IN_RESULTS:3}
+      max-context-tokens: ${INCIDENTIQ_RAG_MAX_CONTEXT_TOKENS:3000}
+      query-timeout: ${INCIDENTIQ_RAG_QUERY_TIMEOUT:5s}
+    indexing:
+      max-concurrent-jobs: ${INCIDENTIQ_RAG_INDEXING_MAX_CONCURRENT:2}
+      poll-interval: ${INCIDENTIQ_RAG_INDEXING_POLL_INTERVAL:2s}
+      lease-duration: ${INCIDENTIQ_RAG_INDEXING_LEASE_DURATION:120s}
+      max-attempts: ${INCIDENTIQ_RAG_INDEXING_MAX_ATTEMPTS:3}
+      initial-backoff: ${INCIDENTIQ_RAG_INDEXING_INITIAL_BACKOFF:5s}
+      max-backoff: ${INCIDENTIQ_RAG_INDEXING_MAX_BACKOFF:5m}
+      max-queued-jobs: ${INCIDENTIQ_RAG_INDEXING_MAX_BACKLOG:1000}
+      historical-auto-index-enabled: ${INCIDENTIQ_RAG_HISTORICAL_AUTO_INDEX:true}
+    documents:
+      max-upload-bytes: ${INCIDENTIQ_RAG_MAX_UPLOAD_BYTES:10485760}
+      max-extracted-characters: ${INCIDENTIQ_RAG_MAX_EXTRACTED_CHARS:1000000}
+      parser-timeout: ${INCIDENTIQ_RAG_PARSER_TIMEOUT:10s}
+    evaluation:
+      live-provider-enabled: ${INCIDENTIQ_RAG_EVAL_LIVE:false}
+  notification:
+    enabled: ${INCIDENTIQ_NOTIFICATIONS_ENABLED:true}
+    app-base-url: ${INCIDENTIQ_APP_BASE_URL:http://localhost:5173}
+    consumer:
+      group-id: ${INCIDENTIQ_NOTIFICATION_CONSUMER_GROUP:incidentiq-notification-events-v1}
+      concurrency: ${INCIDENTIQ_NOTIFICATION_CONSUMER_CONCURRENCY:2}
+    email:
+      enabled: ${INCIDENTIQ_EMAIL_ENABLED:true}
+      smtp-host: ${SMTP_HOST:localhost}
+      smtp-port: ${SMTP_PORT:1025}
+      smtp-username: ${SMTP_USERNAME:}
+      smtp-password: ${SMTP_PASSWORD:}
+      starttls: ${SMTP_STARTTLS:false}
+      ssl: ${SMTP_SSL:false}
+      from-address: ${EMAIL_FROM:noreply@incidentiq.local}
+      from-name: ${EMAIL_FROM_NAME:IncidentIQ Alerts}
+      timeout: ${SMTP_TIMEOUT:5s}
+    slack:
+      enabled: ${INCIDENTIQ_SLACK_ENABLED:false}
+      timeout: ${SLACK_TIMEOUT:5s}
+    webhook:
+      enabled: ${INCIDENTIQ_WEBHOOK_ENABLED:false}
+      timeout: ${WEBHOOK_TIMEOUT:5s}
+      allow-private-targets: false
+    delivery:
+      max-concurrent-workers: ${INCIDENTIQ_NOTIFICATION_WORKERS:4}
+      poll-interval: ${INCIDENTIQ_NOTIFICATION_POLL_INTERVAL:2s}
+      lease-duration: ${INCIDENTIQ_NOTIFICATION_LEASE_DURATION:60s}
+      max-attempts: ${INCIDENTIQ_NOTIFICATION_MAX_ATTEMPTS:5}
+      initial-backoff: ${INCIDENTIQ_NOTIFICATION_INITIAL_BACKOFF:5s}
+      max-backoff: ${INCIDENTIQ_NOTIFICATION_MAX_BACKOFF:5m}
+  sse:
+    enabled: ${INCIDENTIQ_SSE_ENABLED:true}
+    emitter-timeout: ${INCIDENTIQ_SSE_TIMEOUT:15m}
+    heartbeat-interval: ${INCIDENTIQ_SSE_HEARTBEAT:20s}
+    max-connections-per-user: ${INCIDENTIQ_SSE_MAX_CONNS_PER_USER:5}
+    max-connections-per-project: ${INCIDENTIQ_SSE_MAX_CONNS_PER_PROJECT:100}
+    membership-check-interval: ${INCIDENTIQ_SSE_MEMBERSHIP_CHECK:60s}
+  reliability:
+    redis-enabled: ${INCIDENTIQ_REDIS_ENABLED:false}
+    instance-id: ${INCIDENTIQ_INSTANCE_ID:}
+    trusted-proxies:
+      - 127.0.0.1
+      - "::1"
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    cache:
+      enabled: ${INCIDENTIQ_CACHE_ENABLED:true}
+      project-metadata-ttl: 10m
+      service-metadata-ttl: 10m
+      dashboard-overview-ttl: 45s
+      incident-stats-ttl: 45s
+      detection-rules-ttl: 10m
+      jitter-ratio: 0.15
+      stampede-lock-timeout: 150ms
+    rate-limit:
+      api-management-per-minute: 120
+      ai-investigation-per-hour: 10
+      knowledge-upload-per-hour: 20
+      rule-simulation-per-hour: 10
+      integration-test-per-hour: 5
+    backpressure:
+      enabled: ${INCIDENTIQ_BACKPRESSURE_ENABLED:true}
+      elevated-db-pool-utilization: 0.75
+      critical-db-pool-utilization: 0.90
+      elevated-outbox-backlog: 5000
+      critical-outbox-backlog: 15000
+      elevated-heap-utilization: 0.80
+      critical-heap-utilization: 0.92
+      recovery-hysteresis-factor: 0.80
+      retry-after-elevated-seconds: 5
+      retry-after-critical-seconds: 15
+    shutdown:
+      drain-timeout: ${INCIDENTIQ_SHUTDOWN_DRAIN_TIMEOUT:20s}
+  observability:
+    otel-enabled: ${INCIDENTIQ_OTEL_ENABLED:false}
+    metrics-allow-unauthenticated: ${INCIDENTIQ_METRICS_ALLOW_UNAUTHENTICATED:false}
+    slo-window: 30d

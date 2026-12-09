@@ -1,5 +1,6 @@
 package com.incidentiq.security.config;
 
+import com.incidentiq.reliability.infrastructure.ratelimit.ApiRateLimitAndBackpressureFilter;
 import com.incidentiq.security.authorization.JwtRoleConverter;
 import com.incidentiq.security.filter.ServiceApiKeyAuthenticationFilter;
 import com.incidentiq.security.handler.CustomAccessDeniedHandler;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -29,6 +31,7 @@ import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
@@ -103,9 +106,11 @@ public class SecurityConfig {
             JwtAuthenticationConverter jwtAuthenticationConverter,
             CustomAuthenticationEntryPoint authenticationEntryPoint,
             CustomAccessDeniedHandler accessDeniedHandler,
-            CorsConfigurationSource corsConfigurationSource
+            CorsConfigurationSource corsConfigurationSource,
+            ObjectProvider<ApiRateLimitAndBackpressureFilter> apiRateLimitFilterProvider,
+            @Value("${incidentiq.observability.metrics-allow-unauthenticated:false}") boolean allowUnauthMetrics
     ) throws Exception {
-        return http
+        http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -116,20 +121,33 @@ public class SecurityConfig {
                         .cacheControl(Customizer.withDefaults())
                         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
                 )
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/v1/auth/register",
-                                "/api/v1/auth/login",
-                                "/api/v1/auth/refresh",
-                                "/api/v1/auth/logout"
-                        ).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/change-password").authenticated()
-                        .requestMatchers("/api/v1/projects/**").authenticated()
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .anyRequest().denyAll()
-                )
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(HttpMethod.POST,
+                                    "/api/v1/auth/register",
+                                    "/api/v1/auth/login",
+                                    "/api/v1/auth/refresh",
+                                    "/api/v1/auth/logout"
+                            ).permitAll()
+                            .requestMatchers(HttpMethod.GET,
+                                    "/actuator/health",
+                                    "/actuator/health/liveness",
+                                    "/actuator/health/readiness"
+                            ).permitAll();
+                    if (allowUnauthMetrics) {
+                        auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/actuator/metrics", "/actuator/metrics/**")
+                                .permitAll();
+                    } else {
+                        auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/actuator/metrics", "/actuator/metrics/**")
+                                .hasRole("ADMIN");
+                    }
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
+                            .requestMatchers("/api/v1/users/me/notification-preferences/**").authenticated()
+                            .requestMatchers("/api/v1/notifications/**").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/auth/change-password").authenticated()
+                            .requestMatchers("/api/v1/projects/**").authenticated()
+                            .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                            .anyRequest().denyAll();
+                })
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt
                                 .decoder(jwtDecoder)
@@ -141,8 +159,14 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler)
-                )
-                .build();
+                );
+
+        ApiRateLimitAndBackpressureFilter apiRateLimitFilter = apiRateLimitFilterProvider.getIfAvailable();
+        if (apiRateLimitFilter != null) {
+            http.addFilterAfter(apiRateLimitFilter, BearerTokenAuthenticationFilter.class);
+        }
+
+        return http.build();
     }
 
     @Bean
@@ -173,8 +197,9 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(properties.getCors().getAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id"));
-        configuration.setExposedHeaders(List.of("X-Correlation-Id", "Retry-After"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id", "Last-Event-ID", "Idempotency-Key"));
+        configuration.setExposedHeaders(List.of(
+                "X-Correlation-Id", "Retry-After", "X-RateLimit-Remaining", "X-Backpressure-Level"));
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);
 

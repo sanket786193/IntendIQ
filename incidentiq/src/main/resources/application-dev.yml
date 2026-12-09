@@ -17,6 +17,8 @@ incidentiq:
       auto-create: ${MESSAGING_TOPICS_AUTO_CREATE:true}
       partitions: ${MESSAGING_TOPICS_PARTITIONS:3}
       replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:1}
+  reliability:
+    redis-enabled: ${INCIDENTIQ_REDIS_ENABLED:false}
 
 logging:
   level:

@@ -54,6 +54,42 @@ public class EventEnvelopeValidator {
             if (!envelope.aggregateId().equals(incidentPayload.episodeId())) {
                 throw new InvalidEventEnvelopeException("aggregateId must match payload.episodeId");
             }
+        } else if (envelope.payload() instanceof EventEnvelope.IncidentLifecyclePayload lifecyclePayload) {
+            if (!envelope.aggregateId().equals(lifecyclePayload.incidentId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.incidentId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.AnalysisRequestedPayload analysisReq) {
+            if (!envelope.aggregateId().equals(analysisReq.jobId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.jobId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.AnalysisCompletedPayload analysisCompleted) {
+            if (!envelope.aggregateId().equals(analysisCompleted.jobId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.jobId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.AnalysisFailedPayload analysisFailed) {
+            if (!envelope.aggregateId().equals(analysisFailed.jobId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.jobId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.KnowledgeIndexingRequestedPayload kReq) {
+            if (!envelope.aggregateId().equals(kReq.documentId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.documentId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.KnowledgeIndexingCompletedPayload kComp) {
+            if (!envelope.aggregateId().equals(kComp.documentId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.documentId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.KnowledgeIndexingFailedPayload kFail) {
+            if (!envelope.aggregateId().equals(kFail.documentId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.documentId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.KnowledgeDocumentDeletedPayload kDel) {
+            if (!envelope.aggregateId().equals(kDel.documentId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.documentId");
+            }
+        } else if (envelope.payload() instanceof EventEnvelope.NotificationEventPayload notif) {
+            if (!envelope.aggregateId().equals(notif.deliveryId())) {
+                throw new InvalidEventEnvelopeException("aggregateId must match payload.deliveryId");
+            }
         }
     }
 }

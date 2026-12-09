@@ -1,0 +1,100 @@
+package com.incidentiq.notification.infrastructure.channel;
+
+import com.incidentiq.notification.application.port.out.NotificationChannelSenderPort;
+import com.incidentiq.notification.application.port.out.NotificationConfigPort;
+import com.incidentiq.notification.domain.exception.NotificationDeliveryException;
+import com.incidentiq.notification.domain.model.NotificationChannel;
+import com.incidentiq.notification.domain.model.NotificationDelivery;
+import com.incidentiq.notification.domain.model.ProjectNotificationIntegration;
+import com.incidentiq.notification.domain.service.WebhookUrlValidator;
+import com.incidentiq.reliability.application.port.CircuitBreakerPort;
+import com.incidentiq.reliability.domain.CircuitBreakerPolicy;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpClient.Redirect;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SlackNotificationChannelAdapter implements NotificationChannelSenderPort {
+
+    private static final String BREAKER_NAME = "notification:slack";
+    private static final CircuitBreakerPolicy BREAKER_POLICY =
+            new CircuitBreakerPolicy(BREAKER_NAME, 10, 5, 50.0, Duration.ofSeconds(60), 2);
+
+    private final NotificationConfigPort config;
+    private final HttpClient httpClient;
+    private CircuitBreakerPort circuitBreakerPort;
+
+    public SlackNotificationChannelAdapter(NotificationConfigPort config) {
+        this.config = config;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(config.slackTimeout())
+                .followRedirects(Redirect.NEVER)
+                .build();
+    }
+
+    @Autowired(required = false)
+    public void setCircuitBreakerPort(CircuitBreakerPort circuitBreakerPort) {
+        this.circuitBreakerPort = circuitBreakerPort;
+    }
+
+    @Override
+    public boolean supports(NotificationChannel channel) {
+        return channel == NotificationChannel.SLACK;
+    }
+
+    @Override
+    public ChannelSendOutcome send(
+            NotificationDelivery delivery,
+            String decryptedWebhookUrl,
+            ProjectNotificationIntegration integration
+    ) {
+        if (!config.isSlackEnabled()) {
+            throw new NotificationDeliveryException("SLACK_DISABLED", "Slack delivery is disabled", false);
+        }
+        if (circuitBreakerPort != null && !circuitBreakerPort.allowCall(BREAKER_NAME, BREAKER_POLICY)) {
+            throw new NotificationDeliveryException("SLACK_CIRCUIT_OPEN", "Slack circuit breaker is OPEN", true);
+        }
+        URI target;
+        try {
+            target = WebhookUrlValidator.validateAndParse(decryptedWebhookUrl, config.isWebhookAllowPrivateTargets(), true);
+        } catch (RuntimeException ex) {
+            throw new NotificationDeliveryException("SSRF_BLOCKED", ex.getMessage(), false, ex);
+        }
+        try {
+            HttpRequest req = HttpRequest.newBuilder(target)
+                    .timeout(config.slackTimeout())
+                    .header("Content-Type", "application/json")
+                    .header("User-Agent", "IncidentIQ-Notifications/1.0")
+                    .POST(HttpRequest.BodyPublishers.ofString(delivery.getPayloadJson()))
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                if (circuitBreakerPort != null) {
+                    circuitBreakerPort.recordSuccess(BREAKER_NAME);
+                }
+                return new ChannelSendOutcome(true, "slack:" + res.statusCode(), "Delivered to Slack webhook");
+            }
+            boolean retryable = res.statusCode() == 429 || res.statusCode() >= 500;
+            NotificationDeliveryException httpEx = new NotificationDeliveryException(
+                    "SLACK_HTTP_" + res.statusCode(), "Slack webhook returned HTTP " + res.statusCode(), retryable);
+            if (circuitBreakerPort != null && retryable) {
+                circuitBreakerPort.recordFailure(BREAKER_NAME, httpEx);
+            }
+            throw httpEx;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new NotificationDeliveryException("SLACK_INTERRUPTED", "Slack send interrupted", true, ex);
+        } catch (IOException ex) {
+            if (circuitBreakerPort != null) {
+                circuitBreakerPort.recordFailure(BREAKER_NAME, ex);
+            }
+            throw new NotificationDeliveryException("SLACK_IO_ERROR", "Slack HTTP request failed", true, ex);
+        }
+    }
+}

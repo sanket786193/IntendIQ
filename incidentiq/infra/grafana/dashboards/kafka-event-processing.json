@@ -1,0 +1,43 @@
+{
+  "uid": "incidentiq-kafka-processing",
+  "title": "IncidentIQ - Kafka & Outbox Processing",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Outbox Queue State",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "incidentiq_outbox_pending", "legendFormat": "pending", "refId": "A" },
+        { "expr": "incidentiq_outbox_processing", "legendFormat": "processing", "refId": "B" },
+        { "expr": "incidentiq_outbox_failed", "legendFormat": "failed", "refId": "C" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Outbox Published vs Failed Rates",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(incidentiq_outbox_published_total[1m])", "legendFormat": "published", "refId": "A" },
+        { "expr": "rate(incidentiq_outbox_publish_failures_total[1m])", "legendFormat": "publish_failures", "refId": "B" },
+        { "expr": "rate(incidentiq_outbox_retries_total[1m])", "legendFormat": "retries", "refId": "C" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Kafka Consumer Outcomes",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 7 },
+      "targets": [
+        { "expr": "rate(incidentiq_kafka_consumer_processed_total[1m])", "legendFormat": "processed", "refId": "A" },
+        { "expr": "rate(incidentiq_kafka_consumer_duplicates_total[1m])", "legendFormat": "duplicates", "refId": "B" },
+        { "expr": "rate(incidentiq_kafka_consumer_retries_total[1m])", "legendFormat": "retries", "refId": "C" },
+        { "expr": "rate(incidentiq_kafka_consumer_dead_letter_total[1m])", "legendFormat": "dlt", "refId": "D" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "uid": "incidentiq-ai-investigation",
+  "title": "IncidentIQ - AI Investigation",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "AI Jobs Created / Completed / Failed",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (trigger) (rate(incidentiq_ai_jobs_created_total[5m]))", "legendFormat": "created {{trigger}}", "refId": "A" },
+        { "expr": "sum by (provider) (rate(incidentiq_ai_jobs_completed_total[5m]))", "legendFormat": "completed {{provider}}", "refId": "B" },
+        { "expr": "sum by (provider) (rate(incidentiq_ai_jobs_failed_total[5m]))", "legendFormat": "failed {{provider}}", "refId": "C" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "AI Provider Circuit Breakers & Timeouts",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "incidentiq_circuitbreaker_state{breaker=~\"llm:.*\"}", "legendFormat": "state {{breaker}}", "refId": "A" },
+        { "expr": "sum by (provider) (rate(incidentiq_ai_provider_timeouts_total[5m]))", "legendFormat": "timeouts {{provider}}", "refId": "B" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "AI Investigation Total Duration p95 (s) & Token Usage",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 7 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(incidentiq_ai_jobs_total_duration_seconds_bucket[5m])))", "legendFormat": "duration p95", "refId": "A" },
+        { "expr": "sum(rate(incidentiq_ai_tokens_input_total[5m]) + rate(incidentiq_ai_tokens_output_total[5m]))", "legendFormat": "tokens/sec", "refId": "B" }
+      ]
+    }
+  ]
+}

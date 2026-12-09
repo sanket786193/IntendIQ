@@ -3,7 +3,14 @@ package com.incidentiq.messaging.infrastructure.kafka.serializer;
 import com.incidentiq.messaging.application.port.out.EventEnvelopeCodecPort;
 import com.incidentiq.messaging.domain.exception.InvalidEventEnvelopeException;
 import com.incidentiq.messaging.domain.model.EventEnvelope;
+import com.incidentiq.messaging.domain.model.EventEnvelope.AnalysisCompletedPayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.AnalysisFailedPayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.AnalysisRequestedPayload;
 import com.incidentiq.messaging.domain.model.EventEnvelope.IncidentDetectedPayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.IncidentLifecyclePayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.KnowledgeIndexingCompletedPayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.KnowledgeIndexingFailedPayload;
+import com.incidentiq.messaging.domain.model.EventEnvelope.KnowledgeIndexingRequestedPayload;
 import com.incidentiq.messaging.domain.model.EventEnvelope.LogIngestedPayload;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +31,13 @@ public class JacksonEventEnvelopeCodec implements EventEnvelopeCodecPort {
     private final ObjectMapper objectMapper;
     private final JavaType logIngestedEnvelopeType;
     private final JavaType incidentDetectedEnvelopeType;
+    private final JavaType incidentLifecycleEnvelopeType;
+    private final JavaType analysisRequestedEnvelopeType;
+    private final JavaType analysisCompletedEnvelopeType;
+    private final JavaType analysisFailedEnvelopeType;
+    private final JavaType knowledgeIndexingRequestedEnvelopeType;
+    private final JavaType knowledgeIndexingCompletedEnvelopeType;
+    private final JavaType knowledgeIndexingFailedEnvelopeType;
 
     public JacksonEventEnvelopeCodec(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -31,6 +45,20 @@ public class JacksonEventEnvelopeCodec implements EventEnvelopeCodecPort {
                 .constructParametricType(EventEnvelope.class, LogIngestedPayload.class);
         this.incidentDetectedEnvelopeType = objectMapper.getTypeFactory()
                 .constructParametricType(EventEnvelope.class, IncidentDetectedPayload.class);
+        this.incidentLifecycleEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, IncidentLifecyclePayload.class);
+        this.analysisRequestedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, AnalysisRequestedPayload.class);
+        this.analysisCompletedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, AnalysisCompletedPayload.class);
+        this.analysisFailedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, AnalysisFailedPayload.class);
+        this.knowledgeIndexingRequestedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, KnowledgeIndexingRequestedPayload.class);
+        this.knowledgeIndexingCompletedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, KnowledgeIndexingCompletedPayload.class);
+        this.knowledgeIndexingFailedEnvelopeType = objectMapper.getTypeFactory()
+                .constructParametricType(EventEnvelope.class, KnowledgeIndexingFailedPayload.class);
     }
 
     @Override
@@ -71,6 +99,69 @@ public class JacksonEventEnvelopeCodec implements EventEnvelopeCodecPort {
             return objectMapper.readValue(rawJson, incidentDetectedEnvelopeType);
         } catch (JacksonException | IllegalArgumentException ex) {
             throw new InvalidEventEnvelopeException("Malformed INCIDENT_DETECTED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<IncidentLifecyclePayload> deserializeIncidentLifecycle(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, incidentLifecycleEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed INCIDENT_LIFECYCLE event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<AnalysisRequestedPayload> deserializeAnalysisRequested(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, analysisRequestedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed ANALYSIS_REQUESTED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<AnalysisCompletedPayload> deserializeAnalysisCompleted(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, analysisCompletedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed ANALYSIS_COMPLETED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<AnalysisFailedPayload> deserializeAnalysisFailed(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, analysisFailedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed ANALYSIS_FAILED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<KnowledgeIndexingRequestedPayload> deserializeKnowledgeIndexingRequested(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, knowledgeIndexingRequestedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed KNOWLEDGE_INDEXING_REQUESTED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<KnowledgeIndexingCompletedPayload> deserializeKnowledgeIndexingCompleted(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, knowledgeIndexingCompletedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed KNOWLEDGE_INDEXING_COMPLETED event envelope JSON", ex);
+        }
+    }
+
+    @Override
+    public EventEnvelope<KnowledgeIndexingFailedPayload> deserializeKnowledgeIndexingFailed(String rawJson) {
+        try {
+            return objectMapper.readValue(rawJson, knowledgeIndexingFailedEnvelopeType);
+        } catch (JacksonException | IllegalArgumentException ex) {
+            throw new InvalidEventEnvelopeException("Malformed KNOWLEDGE_INDEXING_FAILED event envelope JSON", ex);
         }
     }
 

@@ -1,0 +1,8 @@
+Summarize the supplied production incident strictly from the registered evidence items ({{registeredEvidenceIds}}) without inventing facts or citing unknown evidence identifiers.
+
+Incident: {{incidentReference}} - {{incidentTitle}} ({{incidentSeverity}}, {{environment}})
+<<<BEGIN_UNTRUSTED_EVIDENCE>>>
+{{evidenceRegistrySection}}
+<<<END_UNTRUSTED_EVIDENCE>>>
+
+{{formatInstructions}}

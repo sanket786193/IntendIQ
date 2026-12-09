@@ -4,6 +4,9 @@ import com.incidentiq.messaging.application.port.out.EventPublisherPort;
 import com.incidentiq.messaging.domain.exception.NonRetryableEventException;
 import com.incidentiq.messaging.domain.exception.RetryableEventProcessingException;
 import com.incidentiq.messaging.infrastructure.config.MessagingProperties;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.TraceContext;
+import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
@@ -16,6 +19,7 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SerializationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -31,6 +35,7 @@ public class KafkaEventPublisherAdapter implements EventPublisherPort {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final MessagingProperties properties;
+    private Tracer tracer;
 
     public KafkaEventPublisherAdapter(
             KafkaTemplate<String, String> kafkaTemplate,
@@ -38,6 +43,11 @@ public class KafkaEventPublisherAdapter implements EventPublisherPort {
     ) {
         this.kafkaTemplate = kafkaTemplate;
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    public void setTracer(Tracer tracer) {
+        this.tracer = tracer;
     }
 
     @Override
@@ -71,6 +81,13 @@ public class KafkaEventPublisherAdapter implements EventPublisherPort {
         }
         if (traceId != null && !traceId.isBlank()) {
             record.headers().add("X-Trace-Id", traceId.getBytes(StandardCharsets.UTF_8));
+        }
+        Span currentSpan = tracer != null ? tracer.currentSpan() : null;
+        if (currentSpan != null) {
+            TraceContext ctx = currentSpan.context();
+            String traceFlags = Boolean.TRUE.equals(ctx.sampled()) ? "01" : "00";
+            String traceParent = "00-" + ctx.traceId() + "-" + ctx.spanId() + "-" + traceFlags;
+            record.headers().add("traceparent", traceParent.getBytes(StandardCharsets.UTF_8));
         }
 
         long timeoutMs = Math.max(500L, properties.getProducer().getSendTimeout().toMillis());

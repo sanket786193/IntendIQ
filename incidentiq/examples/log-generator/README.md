@@ -76,6 +76,22 @@ This directory contains the standalone Java 21 log shipper utility (`LogGenerato
    docker exec -it incidentiq-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic incidentiq.incidents.detected.v1 --from-beginning --max-messages 4
    ```
 
+## 1c. Run Phase 07 Incident Lifecycle End-to-End Demo
+
+1. Generate 6 related database connection timeout logs for Payment Service:
+   ```powershell
+   java examples/log-generator/LogGenerator.java --mode=phase7-demo
+   ```
+2. Follow the complete 12-step incident acknowledgment, assignment, investigation, evidence attachment, mitigation, resolution, statistics (`MTTA`/`MTTR`), reopening, and timeline verification walkthrough in [docs/operations/incident-management-demo.md](../../docs/operations/incident-management-demo.md) or import [docs/api/incidentiq-incidents.postman_collection.json](../../docs/api/incidentiq-incidents.postman_collection.json).
+
+## 1d. Run Phase 08 AI-Powered Root Cause Analysis Demo Scenarios
+
+1. Generate Phase 08 telemetry scenarios (DB connection pool saturation, generic HTTP 500 insufficient evidence, and prompt-injection/secret-redaction safety test):
+   ```powershell
+   java examples/log-generator/LogGenerator.java --mode=phase8-demo
+   ```
+2. Configure your AI provider (`OPENAI` with `OPENAI_API_KEY` or local `OLLAMA` via `docker compose --profile ai up -d` or `incidentiq.ai.default-provider`), then inspect automatic or manual investigations using [docs/api/incidentiq-analysis.postman_collection.json](../../docs/api/incidentiq-analysis.postman_collection.json).
+
 ## 2. Run the Performance Benchmark (`k6`)
 
 ```powershell

@@ -1,0 +1,122 @@
+{
+  "info": {
+    "name": "IncidentIQ - Phase 10 Notifications, SSE & Dashboard API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Notification inbox, preferences, quiet hours, webhooks/Slack, SSE stream, and project dashboard metrics APIs."
+  },
+  "item": [
+    {
+      "name": "List My Notifications",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/notifications?page=0&size=20"
+      }
+    },
+    {
+      "name": "Get Unread Notification Count",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/notifications/unread-count"
+      }
+    },
+    {
+      "name": "Mark All Notifications Read",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/notifications/read-all"
+      }
+    },
+    {
+      "name": "Update Project Notification Preferences & Quiet Hours",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/notification-preferences",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabledChannels\": [\"IN_APP\", \"EMAIL\"],\n  \"subscribedEventTypes\": [\"INCIDENT_CREATED\", \"INCIDENT_RESOLVED\", \"ANALYSIS_COMPLETED\"],\n  \"minimumSeverity\": \"HIGH\",\n  \"quietHoursEnabled\": true,\n  \"quietHoursStart\": \"22:00\",\n  \"quietHoursEnd\": \"07:00\",\n  \"timezoneId\": \"UTC\",\n  \"criticalBypassQuietHours\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Create Project Webhook Integration",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/notifications/integrations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"channelType\": \"WEBHOOK\",\n  \"name\": \"PagerBridge\",\n  \"targetUrl\": \"https://hooks.example.com/incidentiq\",\n  \"signingSecret\": \"whsec_demo_secret\",\n  \"subscribedEventTypes\": [\"INCIDENT_CREATED\", \"INCIDENT_RESOLVED\"],\n  \"minimumSeverity\": \"HIGH\",\n  \"enabled\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Project Event Stream (SSE)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Accept", "value": "text/event-stream" }
+        ],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/events/stream"
+      }
+    },
+    {
+      "name": "Dashboard Overview",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/overview?range=24H"
+      }
+    },
+    {
+      "name": "Dashboard Incident Trends",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/incident-trends?range=7D"
+      }
+    },
+    {
+      "name": "Dashboard Log Volume",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/log-volume?range=24H"
+      }
+    },
+    {
+      "name": "Dashboard Service Summary",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/service-summary?range=24H"
+      }
+    },
+    {
+      "name": "Dashboard Response Metrics",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/response-metrics?range=30D"
+      }
+    },
+    {
+      "name": "Dashboard AI Summary",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/ai-summary?range=30D"
+      }
+    }
+  ]
+}

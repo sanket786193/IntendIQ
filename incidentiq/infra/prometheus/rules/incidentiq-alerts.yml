@@ -1,0 +1,111 @@
+groups:
+  - name: incidentiq-slo-and-reliability
+    rules:
+      - alert: IncidentIqHighHttp5xxRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1)
+          ) > 0.01
+        for: 3m
+        labels:
+          severity: critical
+          runbook: docs/operations/runbooks/latency-spike-runbook.md
+        annotations:
+          summary: "IncidentIQ HTTP 5xx error rate above 1%"
+          description: "More than 1% of HTTP requests returned 5xx over the last 5 minutes."
+
+      - alert: IncidentIqApiLatencyP99High
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le) (rate(http_server_requests_seconds_bucket{uri=~"/api/v1/.*"}[5m]))
+          ) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+          runbook: docs/operations/runbooks/latency-spike-runbook.md
+        annotations:
+          summary: "IncidentIQ API p99 latency exceeds 1s"
+          description: "API p99 latency stayed above 1000ms for 5 minutes."
+
+      - alert: IncidentIqErrorBudgetFastBurn
+        expr: max(incidentiq_slo_error_budget_burn_ratio) > 1.0
+        for: 5m
+        labels:
+          severity: critical
+          runbook: docs/operations/runbooks/error-budget-exhaustion-runbook.md
+        annotations:
+          summary: "IncidentIQ SLO error budget exhausted"
+          description: "Observed SLO burn ratio exceeded 1.0."
+
+      - alert: IncidentIqOutboxBacklogHigh
+        expr: max(incidentiq_outbox_pending) > 5000
+        for: 3m
+        labels:
+          severity: critical
+          runbook: docs/operations/runbooks/outbox-backlog-runbook.md
+        annotations:
+          summary: "Outbox pending backlog exceeds 5,000 events"
+          description: "Transactional outbox publisher is falling behind event generation."
+
+      - alert: IncidentIqCircuitBreakerOpen
+        expr: max by (breaker) (incidentiq_circuitbreaker_state) >= 2
+        for: 2m
+        labels:
+          severity: warning
+          runbook: docs/operations/runbooks/ai-provider-failure-runbook.md
+        annotations:
+          summary: "Circuit breaker {{ $labels.breaker }} is OPEN"
+          description: "External integration circuit breaker {{ $labels.breaker }} has tripped OPEN."
+
+      - alert: IncidentIqBackpressureCritical
+        expr: max(incidentiq_backpressure_level) >= 2
+        for: 2m
+        labels:
+          severity: critical
+          runbook: docs/operations/runbooks/latency-spike-runbook.md
+        annotations:
+          summary: "IncidentIQ entered CRITICAL backpressure load shedding"
+          description: "System saturation exceeded critical threshold and non-critical traffic is being shed."
+
+      - alert: IncidentIqRedisFallbackActive
+        expr: sum(rate(incidentiq_ratelimit_fallbacks_total[5m])) > 0 or sum(rate(incidentiq_cache_operations_total{outcome="fallback"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+          runbook: docs/operations/runbooks/redis-outage-runbook.md
+        annotations:
+          summary: "IncidentIQ Redis reliability fallback active"
+          description: "Distributed cache or rate limiter is running in Redis-degraded fallback mode."
+
+      - alert: IncidentIqHikariPoolExhausted
+        expr: |
+          (
+            hikaricp_connections_active
+            /
+            clamp_min(hikaricp_connections_max, 1)
+          ) > 0.85
+        for: 3m
+        labels:
+          severity: critical
+          runbook: docs/operations/runbooks/hikaricp-exhaustion-runbook.md
+        annotations:
+          summary: "HikariCP active connection utilization > 85%"
+          description: "Database connection pool is near saturation."
+
+      - alert: IncidentIqJvmHeapHigh
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{area="heap"})
+            /
+            clamp_min(sum(jvm_memory_max_bytes{area="heap"}), 1)
+          ) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          runbook: docs/operations/runbooks/jvm-gc-pressure-runbook.md
+        annotations:
+          summary: "JVM Heap usage exceeds 85%"
+          description: "Sustained JVM heap pressure may trigger GC pauses and backpressure shedding."

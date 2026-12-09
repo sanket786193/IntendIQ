@@ -1,0 +1,4 @@
+Based on the confirmed incident observations and root cause hypotheses, provide structured advisory remediation recommendations.
+Distinguish DIAGNOSTIC actions from MITIGATION, PERMANENT_FIX, and PREVENTION actions.
+Flag any production configuration, deployment, or restart change with requiresHumanApproval=true and explain preconditions and verification steps.
+Never recommend blindly increasing connection pool or resource limits without verifying downstream capacity.

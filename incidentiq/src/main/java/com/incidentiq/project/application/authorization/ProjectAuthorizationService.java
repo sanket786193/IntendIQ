@@ -14,6 +14,7 @@ import com.incidentiq.project.domain.model.ProjectId;
 import com.incidentiq.project.domain.model.ProjectMember;
 import com.incidentiq.project.domain.model.ProjectPermission;
 import com.incidentiq.project.domain.model.ProjectStatus;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,5 +79,35 @@ public class ProjectAuthorizationService implements ProjectAccessPort {
     @Transactional(readOnly = true)
     public Optional<ProjectStatus> findProjectStatus(UUID projectId) {
         return projectRepository.findById(ProjectId.of(projectId)).map(Project::getStatus);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<com.incidentiq.project.domain.model.ProjectRole> findMemberRole(UUID projectId, UUID userId) {
+        if (projectId == null || userId == null) {
+            return Optional.empty();
+        }
+        return memberRepository.findByProjectIdAndUserId(ProjectId.of(projectId), userId)
+                .map(ProjectMember::getRole);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProjectMemberSummary> listProjectMemberSummaries(UUID projectId) {
+        if (projectId == null) {
+            return List.of();
+        }
+        return memberRepository.findAllByProjectId(ProjectId.of(projectId)).stream()
+                .map(m -> new ProjectMemberSummary(m.getUserId(), m.getRole()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> findProjectName(UUID projectId) {
+        if (projectId == null) {
+            return Optional.empty();
+        }
+        return projectRepository.findById(ProjectId.of(projectId)).map(Project::getName);
     }
 }

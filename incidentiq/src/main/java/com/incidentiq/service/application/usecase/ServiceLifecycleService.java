@@ -9,6 +9,9 @@ import com.incidentiq.project.application.result.ProjectAccessContext;
 import com.incidentiq.project.domain.exception.ProjectArchivedException;
 import com.incidentiq.project.domain.model.ProjectPermission;
 import com.incidentiq.project.domain.model.ProjectStatus;
+import com.incidentiq.reliability.application.port.DistributedCachePort;
+import com.incidentiq.reliability.application.support.PostCommitCacheInvalidation;
+import com.incidentiq.reliability.domain.CacheKeyBuilder;
 import com.incidentiq.service.application.command.RegisterServiceCommand;
 import com.incidentiq.service.application.command.UpdateServiceCommand;
 import com.incidentiq.service.application.port.in.ArchiveServiceUseCase;
@@ -34,10 +37,12 @@ import com.incidentiq.service.domain.exception.ServiceNotFoundException;
 import com.incidentiq.service.domain.model.MonitoredService;
 import com.incidentiq.service.domain.model.ServiceId;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +62,7 @@ public class ServiceLifecycleService implements
     private final RecordResourceAuditUseCase auditUseCase;
     private final ServiceEventPublisherPort eventPublisher;
     private final Clock clock;
+    private DistributedCachePort cachePort;
 
     public ServiceLifecycleService(
             ProjectAccessPort projectAccessPort,
@@ -70,6 +76,11 @@ public class ServiceLifecycleService implements
         this.auditUseCase = auditUseCase;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    public void setCachePort(DistributedCachePort cachePort) {
+        this.cachePort = cachePort;
     }
 
     @Override
@@ -124,6 +135,17 @@ public class ServiceLifecycleService implements
     @Transactional(readOnly = true)
     public ServiceResult getService(UUID projectId, UUID serviceId, UUID actingUserId) {
         projectAccessPort.requireAccess(projectId, actingUserId, ProjectPermission.VIEW_SERVICES);
+        if (cachePort != null) {
+            return cachePort.getOrLoad(
+                    CacheKeyBuilder.serviceMetadata(projectId, serviceId),
+                    Duration.ofMinutes(10),
+                    ServiceResult.class,
+                    () -> {
+                        MonitoredService service = serviceRepository.findByIdAndProjectId(ServiceId.of(serviceId), projectId)
+                                .orElseThrow(() -> new ServiceNotFoundException("Service not found"));
+                        return ServiceResult.from(service);
+                    });
+        }
         MonitoredService service = serviceRepository.findByIdAndProjectId(ServiceId.of(serviceId), projectId)
                 .orElseThrow(() -> new ServiceNotFoundException("Service not found"));
         return ServiceResult.from(service);
@@ -182,6 +204,8 @@ public class ServiceLifecycleService implements
         eventPublisher.publish(new ServiceUpdated(
                 UUID.randomUUID(), command.projectId(), updated.getId().value(), command.actingUserId(), now
         ));
+        PostCommitCacheInvalidation.evictKeyAfterCommit(
+                cachePort, CacheKeyBuilder.serviceMetadata(command.projectId(), updated.getId().value()));
 
         return ServiceResult.from(updated);
     }
@@ -210,6 +234,7 @@ public class ServiceLifecycleService implements
         eventPublisher.publish(new ServiceDisabled(
                 UUID.randomUUID(), projectId, updated.getId().value(), actingUserId, now
         ));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, projectId);
 
         return ServiceResult.from(updated);
     }
@@ -238,6 +263,7 @@ public class ServiceLifecycleService implements
         eventPublisher.publish(new ServiceEnabled(
                 UUID.randomUUID(), projectId, updated.getId().value(), actingUserId, now
         ));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, projectId);
 
         return ServiceResult.from(updated);
     }
@@ -266,6 +292,7 @@ public class ServiceLifecycleService implements
         eventPublisher.publish(new ServiceArchived(
                 UUID.randomUUID(), projectId, updated.getId().value(), actingUserId, now
         ));
+        PostCommitCacheInvalidation.evictProjectScopeAfterCommit(cachePort, projectId);
 
         return ServiceResult.from(updated);
     }
@@ -280,6 +307,40 @@ public class ServiceLifecycleService implements
     @Transactional(readOnly = true)
     public Map<UUID, String> findServiceNamesByProjectId(UUID projectId, Collection<UUID> serviceIds) {
         return serviceRepository.findNamesByProjectIdAndIdIn(projectId, serviceIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<ServiceSummary> findServiceSummary(UUID projectId, UUID serviceId) {
+        if (projectId == null || serviceId == null) {
+            return java.util.Optional.empty();
+        }
+        return serviceRepository.findByIdAndProjectId(ServiceId.of(serviceId), projectId)
+                .map(s -> new ServiceSummary(
+                        s.getId().value(),
+                        s.getProjectId(),
+                        s.getName(),
+                        s.getEnvironment().name(),
+                        s.getStatus().name()
+                ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<ServiceMetadata> findServiceMetadata(UUID projectId, UUID serviceId) {
+        if (projectId == null || serviceId == null) {
+            return java.util.Optional.empty();
+        }
+        return serviceRepository.findByIdAndProjectId(ServiceId.of(serviceId), projectId)
+                .map(s -> new ServiceMetadata(
+                        s.getId().value(),
+                        s.getProjectId(),
+                        s.getName(),
+                        s.getEnvironment().name(),
+                        s.getTechnologyStack(),
+                        s.getServiceVersion(),
+                        s.getStatus().name()
+                ));
     }
 
     private void ensureProjectActive(ProjectAccessContext access) {

@@ -1,0 +1,8 @@
+Your previous response failed automated schema and evidence validation with the following errors:
+{{validationErrors}}
+
+Registered valid evidence IDs are strictly: {{registeredEvidenceIds}}
+
+Return a corrected, valid JSON object conforming exactly to the required structured schema. Remove or replace any ungrounded evidence references and obey all safety constraints.
+Previous output snippet (for repair only):
+{{previousResponseSnippet}}

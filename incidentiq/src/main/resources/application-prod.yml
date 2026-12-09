@@ -12,6 +12,12 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 incidentiq:
   security:
@@ -27,6 +33,10 @@ incidentiq:
       auto-create: false
       partitions: ${MESSAGING_TOPICS_PARTITIONS:6}
       replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:3}
+  reliability:
+    redis-enabled: ${INCIDENTIQ_REDIS_ENABLED:true}
+  observability:
+    otel-enabled: ${INCIDENTIQ_OTEL_ENABLED:true}
 
 logging:
   level:

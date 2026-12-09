@@ -20,6 +20,25 @@ public interface EnqueueOutboxEventUseCase {
 
     void enqueueIncidentDetected(EnqueueIncidentDetectedCommand command);
 
+    void enqueueIncidentLifecycleEvent(EnqueueIncidentLifecycleCommand command);
+
+    void enqueueAnalysisRequested(EnqueueAnalysisRequestedCommand command);
+
+    void enqueueAnalysisCompleted(EnqueueAnalysisCompletedCommand command);
+
+    void enqueueAnalysisFailed(EnqueueAnalysisFailedCommand command);
+
+    void enqueueKnowledgeIndexingRequested(EnqueueKnowledgeIndexingRequestedCommand command);
+
+    void enqueueKnowledgeIndexingCompleted(EnqueueKnowledgeIndexingCompletedCommand command);
+
+    void enqueueKnowledgeIndexingFailed(EnqueueKnowledgeIndexingFailedCommand command);
+
+    void enqueueKnowledgeDocumentDeleted(EnqueueKnowledgeDocumentDeletedCommand command);
+
+    default void enqueueNotificationEvent(EnqueueNotificationEventCommand command) {
+    }
+
     record EnqueueLogIngestedCommand(
             UUID logId,
             String sourceEventId,
@@ -77,6 +96,163 @@ public interface EnqueueOutboxEventUseCase {
             String correlationId,
             String traceId,
             Instant detectedAt
+    ) {
+    }
+
+    record EnqueueIncidentLifecycleCommand(
+            String eventType,
+            UUID incidentId,
+            String reference,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            String severity,
+            String previousSeverity,
+            String status,
+            String previousStatus,
+            String source,
+            UUID assignedTo,
+            UUID previousAssignedTo,
+            UUID detectionCandidateId,
+            UUID detectionEpisodeId,
+            UUID targetIncidentId,
+            Integer reopenCount,
+            String reason,
+            long aggregateVersion,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueAnalysisRequestedCommand(
+            UUID jobId,
+            UUID incidentId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            String triggerType,
+            String investigationType,
+            String provider,
+            String modelName,
+            String promptVersion,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueAnalysisCompletedCommand(
+            UUID analysisId,
+            UUID jobId,
+            UUID incidentId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            String status,
+            String analysisStatus,
+            int hypothesisCount,
+            String provider,
+            String modelName,
+            long jobVersion,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueAnalysisFailedCommand(
+            UUID jobId,
+            UUID incidentId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            String failureCode,
+            int attemptCount,
+            String provider,
+            String modelName,
+            long jobVersion,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueKnowledgeIndexingRequestedCommand(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            int revision,
+            String documentType,
+            String sourceType,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueKnowledgeIndexingCompletedCommand(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            int revision,
+            int totalChunks,
+            String embeddingModelKey,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueKnowledgeIndexingFailedCommand(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            int revision,
+            String failureCode,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueKnowledgeDocumentDeletedCommand(
+            UUID documentId,
+            UUID projectId,
+            UUID serviceId,
+            String environment,
+            UUID deletedBy,
+            String reason,
+            long version,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
+    ) {
+    }
+
+    record EnqueueNotificationEventCommand(
+            String eventType,
+            UUID deliveryId,
+            UUID notificationId,
+            UUID projectId,
+            String channelType,
+            String sourceEventType,
+            UUID sourceEventId,
+            String status,
+            String failureCode,
+            long eventSequence,
+            String correlationId,
+            UUID causationId,
+            Instant occurredAt
     ) {
     }
 }

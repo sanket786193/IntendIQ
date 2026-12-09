@@ -1,10 +1,10 @@
 # IncidentIQ Local Development Infrastructure
-# Phase 01+: PostgreSQL 16
+# Phase 01+: PostgreSQL 16 (pgvector/pgvector:pg16 from Phase 09, preserving volume data)
 # Phase 05+: Single-broker Apache Kafka in KRaft mode (no HA; localhost-bound) + optional Kafka UI profile
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: incidentiq-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-incidentiq}
@@ -64,6 +64,184 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_UI_PORT:-8090}:8080"
 
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: incidentiq-mailpit
+    profiles: ["mail"]
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: incidentiq-redis
+    command: >
+      redis-server /usr/local/etc/redis/redis.conf
+      --requirepass ${REDIS_PASSWORD:-incidentiq-dev-redis}
+    volumes:
+      - incidentiq_redis_data:/data
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:-incidentiq-dev-redis} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: incidentiq-prometheus
+    profiles: ["observability"]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/rules:/etc/prometheus/rules:ro
+      - incidentiq_prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: incidentiq-alertmanager
+    profiles: ["observability"]
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: incidentiq-otel-collector
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol-contrib/collector-config.yml"]
+    volumes:
+      - ./infra/otel/collector-config.yml:/etc/otelcol-contrib/collector-config.yml:ro
+    ports:
+      - "127.0.0.1:${OTEL_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OTEL_HTTP_PORT:-4318}:4318"
+      - "127.0.0.1:${OTEL_PROM_PORT:-8889}:8889"
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: incidentiq-tempo
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - ./infra/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - incidentiq_tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:${TEMPO_PORT:-3200}:3200"
+
+  loki:
+    image: grafana/loki:3.3.0
+    container_name: incidentiq-loki
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./infra/loki/loki.yml:/etc/loki/loki.yml:ro
+      - incidentiq_loki_data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: incidentiq-grafana
+    profiles: ["observability"]
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - incidentiq_grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: incidentiq-ollama
+    profiles: ["ai"]
+    volumes:
+      - incidentiq_ollama_data:/root/.ollama
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+
+  app-1:
+    build:
+      context: .
+    container_name: incidentiq-app-1
+    profiles: ["multi-instance"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SERVER_PORT: 8080
+      INCIDENTIQ_INSTANCE_ID: app-1
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-incidentiq}
+      DB_USERNAME: ${POSTGRES_USER:-incidentiq}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-incidentiq}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INCIDENTIQ_REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-incidentiq-dev-redis}
+      INCIDENTIQ_OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  app-2:
+    build:
+      context: .
+    container_name: incidentiq-app-2
+    profiles: ["multi-instance"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SERVER_PORT: 8080
+      INCIDENTIQ_INSTANCE_ID: app-2
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-incidentiq}
+      DB_USERNAME: ${POSTGRES_USER:-incidentiq}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-incidentiq}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INCIDENTIQ_REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-incidentiq-dev-redis}
+      INCIDENTIQ_OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+    ports:
+      - "127.0.0.1:8082:8080"
+
 volumes:
   incidentiq_postgres_data:
   incidentiq_kafka_data:
+  incidentiq_redis_data:
+  incidentiq_prometheus_data:
+  incidentiq_tempo_data:
+  incidentiq_loki_data:
+  incidentiq_grafana_data:
+  incidentiq_ollama_data:

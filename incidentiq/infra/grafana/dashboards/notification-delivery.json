@@ -1,0 +1,30 @@
+{
+  "uid": "incidentiq-notifications",
+  "title": "IncidentIQ - Notification Delivery",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Deliveries Sent / Failed / DLQ by Channel",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (channel) (rate(incidentiq_notifications_deliveries_sent_total[1m]))", "legendFormat": "sent {{channel}}", "refId": "A" },
+        { "expr": "sum by (channel) (rate(incidentiq_notifications_deliveries_failed_total[1m]))", "legendFormat": "failed {{channel}}", "refId": "B" },
+        { "expr": "sum by (channel) (rate(incidentiq_notifications_deliveries_dlq_total[1m]))", "legendFormat": "dlq {{channel}}", "refId": "C" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Delivery Latency p95 (s) & Channel Circuit Breakers",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(incidentiq_notifications_delivery_duration_seconds_bucket[5m])))", "legendFormat": "{{channel}} p95", "refId": "A" },
+        { "expr": "incidentiq_circuitbreaker_state{breaker=~\"notification:.*\"}", "legendFormat": "breaker {{breaker}}", "refId": "B" }
+      ]
+    }
+  ]
+}

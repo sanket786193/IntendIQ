@@ -148,4 +148,204 @@ public record EventEnvelope<T>(
             evidenceLogIds = evidenceLogIds == null ? List.of() : List.copyOf(evidenceLogIds);
         }
     }
+
+    /**
+     * Typed payload emitted to {@code incidentiq.incidents.created.v1} and
+     * {@code incidentiq.incidents.updated.v1} for downstream Phase 08+ consumers.
+     */
+    public record IncidentLifecyclePayload(
+            UUID incidentId,
+            String reference,
+            String severity,
+            String previousSeverity,
+            String status,
+            String previousStatus,
+            String source,
+            UUID assignedTo,
+            UUID previousAssignedTo,
+            UUID detectionCandidateId,
+            UUID detectionEpisodeId,
+            UUID targetIncidentId,
+            Integer reopenCount,
+            String reason,
+            long version
+    ) {
+        public IncidentLifecyclePayload {
+            Objects.requireNonNull(incidentId, "incidentId must not be null");
+            if (reference == null || reference.isBlank()) {
+                throw new IllegalArgumentException("reference must not be blank");
+            }
+            if (severity == null || severity.isBlank()) {
+                throw new IllegalArgumentException("severity must not be blank");
+            }
+            if (status == null || status.isBlank()) {
+                throw new IllegalArgumentException("status must not be blank");
+            }
+            if (source == null || source.isBlank()) {
+                throw new IllegalArgumentException("source must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Typed payload emitted to {@code incidentiq.analysis.requested.v1} when an investigation job is scheduled.
+     */
+    public record AnalysisRequestedPayload(
+            UUID jobId,
+            UUID incidentId,
+            String triggerType,
+            String investigationType,
+            String provider,
+            String modelName,
+            String promptVersion
+    ) {
+        public AnalysisRequestedPayload {
+            Objects.requireNonNull(jobId, "jobId must not be null");
+            Objects.requireNonNull(incidentId, "incidentId must not be null");
+            if (triggerType == null || triggerType.isBlank()) {
+                throw new IllegalArgumentException("triggerType must not be blank");
+            }
+            if (investigationType == null || investigationType.isBlank()) {
+                throw new IllegalArgumentException("investigationType must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Typed payload emitted to {@code incidentiq.analysis.completed.v1} after validated persistence.
+     */
+    public record AnalysisCompletedPayload(
+            UUID analysisId,
+            UUID incidentId,
+            UUID jobId,
+            String status,
+            String analysisStatus,
+            int hypothesisCount,
+            String provider,
+            String modelName
+    ) {
+        public AnalysisCompletedPayload {
+            Objects.requireNonNull(analysisId, "analysisId must not be null");
+            Objects.requireNonNull(incidentId, "incidentId must not be null");
+            Objects.requireNonNull(jobId, "jobId must not be null");
+            if (status == null || status.isBlank()) {
+                throw new IllegalArgumentException("status must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Typed payload emitted to {@code incidentiq.analysis.failed.v1} when an investigation reaches terminal FAILED.
+     */
+    public record AnalysisFailedPayload(
+            UUID jobId,
+            UUID incidentId,
+            String failureCode,
+            int attemptCount,
+            String provider,
+            String modelName
+    ) {
+        public AnalysisFailedPayload {
+            Objects.requireNonNull(jobId, "jobId must not be null");
+            Objects.requireNonNull(incidentId, "incidentId must not be null");
+            if (failureCode == null || failureCode.isBlank()) {
+                throw new IllegalArgumentException("failureCode must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Payload emitted to {@code incidentiq.knowledge.indexing.requested.v1}.
+     */
+    public record KnowledgeIndexingRequestedPayload(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            int revision,
+            String documentType,
+            String sourceType
+    ) {
+        public KnowledgeIndexingRequestedPayload {
+            Objects.requireNonNull(documentId, "documentId must not be null");
+            Objects.requireNonNull(documentVersionId, "documentVersionId must not be null");
+            Objects.requireNonNull(indexingJobId, "indexingJobId must not be null");
+            if (revision < 1) {
+                throw new IllegalArgumentException("revision must be >= 1");
+            }
+        }
+    }
+
+    /**
+     * Payload emitted to {@code incidentiq.knowledge.indexing.completed.v1}.
+     */
+    public record KnowledgeIndexingCompletedPayload(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            int revision,
+            int totalChunks,
+            String embeddingModelKey
+    ) {
+        public KnowledgeIndexingCompletedPayload {
+            Objects.requireNonNull(documentId, "documentId must not be null");
+            Objects.requireNonNull(documentVersionId, "documentVersionId must not be null");
+            Objects.requireNonNull(indexingJobId, "indexingJobId must not be null");
+        }
+    }
+
+    /**
+     * Payload emitted to {@code incidentiq.knowledge.indexing.failed.v1}.
+     */
+    public record KnowledgeIndexingFailedPayload(
+            UUID documentId,
+            UUID documentVersionId,
+            UUID indexingJobId,
+            int revision,
+            String failureCode
+    ) {
+        public KnowledgeIndexingFailedPayload {
+            Objects.requireNonNull(documentId, "documentId must not be null");
+            Objects.requireNonNull(documentVersionId, "documentVersionId must not be null");
+            Objects.requireNonNull(indexingJobId, "indexingJobId must not be null");
+            if (failureCode == null || failureCode.isBlank()) {
+                throw new IllegalArgumentException("failureCode must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Payload emitted to {@code incidentiq.knowledge.deleted.v1}.
+     */
+    public record KnowledgeDocumentDeletedPayload(
+            UUID documentId,
+            UUID deletedBy,
+            String reason
+    ) {
+        public KnowledgeDocumentDeletedPayload {
+            Objects.requireNonNull(documentId, "documentId must not be null");
+        }
+    }
+
+    /**
+     * Payload emitted for notification lifecycle observability topics.
+     */
+    public record NotificationEventPayload(
+            UUID deliveryId,
+            UUID notificationId,
+            String channelType,
+            String sourceEventType,
+            UUID sourceEventId,
+            String status,
+            String failureCode
+    ) {
+        public NotificationEventPayload {
+            Objects.requireNonNull(deliveryId, "deliveryId must not be null");
+            if (channelType == null || channelType.isBlank()) {
+                throw new IllegalArgumentException("channelType must not be blank");
+            }
+            if (status == null || status.isBlank()) {
+                throw new IllegalArgumentException("status must not be blank");
+            }
+        }
+    }
 }
