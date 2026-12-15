@@ -1,4 +1,4 @@
-import { refreshAccessTokenSingleFlight, tokenStore } from '@/lib/apiClient';
+import { apiBase, refreshAccessTokenSingleFlight, tokenStore } from '@/lib/apiClient';
 
 export interface SseEventFrame {
   id?: string;
@@ -41,7 +41,7 @@ export function connectProjectSse(options: ProjectSseConnectionOptions): () => v
           headers['Last-Event-ID'] = lastEventId;
         }
 
-        const res = await fetch(`/api/v1/projects/${options.projectId}/events/stream`, {
+        const res = await fetch(apiBase + `/api/v1/projects/${options.projectId}/events/stream`, {
           method: 'GET',
           headers,
           signal: controller.signal,
@@ -62,7 +62,7 @@ export function connectProjectSse(options: ProjectSseConnectionOptions): () => v
           throw new Error(`SSE HTTP ${res.status}`);
         }
 
-        attempt = 0;
+        if (stopped) return;
         options.onStatusChange?.('connected');
 
         const reader = res.body.getReader();
@@ -71,16 +71,19 @@ export function connectProjectSse(options: ProjectSseConnectionOptions): () => v
 
         while (!stopped) {
           const { value, done } = await reader.read();
+          if (stopped) return;
           if (done) {
             break;
           }
           buffer += decoder.decode(value, { stream: true });
+          buffer = buffer.replace(/\r\n/g, '\n');
           let boundaryIdx: number;
           while ((boundaryIdx = buffer.indexOf('\n\n')) >= 0) {
             const rawBlock = buffer.slice(0, boundaryIdx);
             buffer = buffer.slice(boundaryIdx + 2);
             const parsed = parseSseBlock(rawBlock);
             if (parsed) {
+              attempt = 0;
               if (parsed.id) {
                 lastEventId = parsed.id;
               }
@@ -147,9 +150,13 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
       return;
     }
     const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      resolve();
-    }, { once: true });
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
   });
 }

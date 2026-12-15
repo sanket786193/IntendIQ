@@ -4,62 +4,217 @@
 
 :root {
   color-scheme: light dark;
-  --bg-canvas: #0B0F17;
-  --bg-surface: #111827;
-  --bg-elevated: #1F2937;
-  --border-subtle: #243044;
-  --text-primary: #F3F4F6;
-  --text-muted: #9CA3AF;
-  --accent-primary: #3B82F6;
+  /* Canonical Monochrome Dark Tokens */
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #141414;
+  --card-foreground: #fafafa;
+  --secondary: #1c1c1c;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #262626;
+  --border: #27272a;
+  --primary: #ffffff;
+  --primary-foreground: #09090b;
+  --sidebar: #0c0c0e;
+  --ring: #a1a1aa;
+
+  /* Semantic Aliases */
+  --bg-canvas: var(--background);
+  --bg-surface: var(--card);
+  --bg-elevated: var(--secondary);
+  --border-subtle: var(--border);
+  --border-strong: #3f3f46;
+  --text-primary: var(--foreground);
+  --text-muted: var(--muted-foreground);
+  --accent-primary: var(--primary);
+
+  /* Restrained Operational Status Tokens */
+  --critical: #ef4444;
+  --high: #f97316;
+  --medium: #eab308;
+  --low: #a1a1aa;
+  --success: #22c55e;
 }
 
 @media (prefers-color-scheme: light) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) {
-    --bg-canvas: #F8FAFC;
-    --bg-surface: #FFFFFF;
-    --bg-elevated: #F1F5F9;
-    --border-subtle: #E2E8F0;
-    --text-primary: #0F172A;
-    --text-muted: #475569;
-    --accent-primary: #2563EB;
+  :root:not(:has(> head > meta[name='color-scheme'][content='dark'])) {
+    --background: #ffffff;
+    --foreground: #09090b;
+    --card: #ffffff;
+    --card-foreground: #09090b;
+    --secondary: #f4f4f5;
+    --muted: #f4f4f5;
+    --muted-foreground: #71717a;
+    --accent: #f0f0f0;
+    --border: #e4e4e7;
+    --primary: #09090b;
+    --primary-foreground: #ffffff;
+    --sidebar: #fafafa;
+    --ring: #71717a;
+    --border-strong: #d4d4d8;
+    --low: #52525b;
   }
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
+:root:has(> head > meta[name='color-scheme'][content='light']) {
   color-scheme: light;
-  --bg-canvas: #F8FAFC;
-  --bg-surface: #FFFFFF;
-  --bg-elevated: #F1F5F9;
-  --border-subtle: #E2E8F0;
-  --text-primary: #0F172A;
-  --text-muted: #475569;
-  --accent-primary: #2563EB;
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --secondary: #f4f4f5;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f0f0f0;
+  --border: #e4e4e7;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+  --sidebar: #fafafa;
+  --ring: #71717a;
+  --border-strong: #d4d4d8;
+  --low: #52525b;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
   color-scheme: dark;
-  --bg-canvas: #0B0F17;
-  --bg-surface: #111827;
-  --bg-elevated: #1F2937;
-  --border-subtle: #243044;
-  --text-primary: #F3F4F6;
-  --text-muted: #9CA3AF;
-  --accent-primary: #3B82F6;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #141414;
+  --card-foreground: #fafafa;
+  --secondary: #1c1c1c;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #262626;
+  --border: #27272a;
+  --primary: #ffffff;
+  --primary-foreground: #09090b;
+  --sidebar: #0c0c0e;
+  --ring: #a1a1aa;
+  --border-strong: #3f3f46;
+  --low: #a1a1aa;
 }
 
 @layer base {
+  html {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
   body {
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-primary);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgba(9, 9, 11, 0.78);
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .field {
+    @apply block w-full min-w-0 max-w-full rounded-md border border-border bg-background text-fg px-3 py-1.5 text-sm transition-colors duration-150 focus:border-ring focus:outline-none;
+  }
+
+  .field::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.75;
+  }
+
+  .toolbar {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .primary,
+  .secondary,
+  .danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .primary {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    border: 1px solid var(--primary);
+  }
+
+  .primary:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+  .secondary {
+    @apply border border-border bg-secondary text-fg hover:bg-accent hover:border-border-strong;
+  }
+
+  .danger {
+    @apply border border-red-500/40 bg-red-600/90 hover:bg-red-500 text-white;
+  }
+
+  h1 {
+    @apply text-2xl sm:text-[26px] tracking-tight font-bold text-fg;
+  }
+
+  h2 {
+    @apply text-sm sm:text-base font-semibold tracking-tight text-fg;
+  }
+
+  summary {
+    @apply cursor-pointer text-sm font-semibold;
+  }
+}
+
+main,
+main * {
+  min-width: 0;
+}
+
+main p,
+pre {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
+/* Ensure crisp light-mode semantic contrast across Tailwind utility classes */
+
+:root:has(meta[content='light']) :is(.text-red-400, .text-red-300) {
+  color: #b91c1c;
+}
+
+:root:has(meta[content='light']) :is(.text-orange-400, .text-amber-400, .text-amber-300, .text-amber-200) {
+  color: #b45309;
+}
+
+:root:has(meta[content='light']) :is(.text-emerald-400, .text-emerald-300) {
+  color: #15803d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  main .flex.justify-between {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  button,
+  select {
+    min-height: 36px;
+  }
 }

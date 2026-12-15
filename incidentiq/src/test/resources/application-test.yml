@@ -2,6 +2,12 @@ spring:
   docker:
     compose:
       enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
   jpa:
     open-in-view: false
     hibernate:

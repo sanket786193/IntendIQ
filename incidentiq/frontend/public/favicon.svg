@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="IncidentIQ">
+  <rect width="64" height="64" rx="14" fill="#09090B"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#27272A" stroke-width="2"/>
+  <path d="M14 36h10l5-14 7 22 6-14 4 6h4" fill="none" stroke="#FAFAFA" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="50" cy="18" r="4.5" fill="#FAFAFA"/>
+</svg>

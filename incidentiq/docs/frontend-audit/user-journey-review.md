@@ -1,0 +1,9 @@
+# User Journey Review
+
+| Journey | Route Progression | Continuity & Context Findings |
+|---|---|---|
+| A — Onboarding | `/register` → `/onboarding` → `/projects/:id/overview` | Resumable step progress stored per-user in `sessionStorage` (`setup-${user.id}`), cleaned automatically upon completion and logout. Secret API key is shown once and never stored in browser storage; Java/Go/Python/JS SDK snippets and first-log verification polling work inline. |
+| B — Incident Response | Notification Bell / `/notifications` → `/projects/:id/incidents/:incidentId` → `/projects/:id/logs?serviceId=...` | `IncidentDetailPage` clears prior incident draft state/active job IDs cleanly on route switch (`[projectId, incidentId]`). Supports direct link to service logs, in-drawer evidence citation inspection (`EvidenceDrawer`), comment edit/redact, incident linking (`RELATED_TO`/`DUPLICATE_OF`), merge, and postmortem editing. |
+| C — Knowledge & RAG | `/projects/:id/knowledge` → `/projects/:id/knowledge/:documentId` | Supports text & file upload ingestion, indexing queue retry/cancel, dedicated document detail page for revisions/chunks/metadata editing, and Hybrid (RRF) / Semantic / Keyword testbed explaining score semantics. |
+| D — Service Administration | `/projects/:id/services` → `/projects/:id/services/:serviceId` | 6-tab Service Detail keeps overview SDK instructions, scoped logs (`GET /services/{serviceId}/logs`), incidents, rules, credentials (once-revealed generate/rotate/revoke), and edit/disable/enable/archive settings under one URL context. |
+| E — Notifications | Header Bell (`InboxPreview`) → `/notifications` & `/projects/:id/integrations` | SSE frames trigger scoped cache invalidation; global/project quiet hours support midnight-crossing windows (`22:00`–`07:00`); SSRF-guarded Slack/Webhook configs include delivery audit table and sanitized delivery detail JSON inspection. |

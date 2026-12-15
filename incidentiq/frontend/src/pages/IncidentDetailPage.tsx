@@ -1,89 +1,141 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BrainCircuit, Check, MessageSquare, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
+import {
+  ArrowLeft,
+  BrainCircuit,
+  Check,
+  Edit3,
+  MessageSquare,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useProject } from '@/context/ProjectContext';
 import { analysisApi, incidentApi } from '@/lib/endpoints';
+import { ApiError } from '@/lib/apiClient';
 import { Card, SeverityBadge, StatusBadge, formatDateTime } from '@/components/ui/Badges';
 import { ErrorPanel, LoadingPanel } from '@/components/ui/DataState';
-import { ApiError } from '@/lib/apiClient';
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
+import { EvidenceDrawer } from '@/shared/components/EvidenceDrawer';
+import { HypothesisCard, IncidentTools, Job, Report } from '@/features/Investigation';
+import { buildProjectPath, useResolvedProjectId } from '@/shared/hooks/useProjectPath';
+
+type LifecycleAction = 'ack' | 'investigate' | 'mitigate' | 'resolve' | 'reopen';
 
 export function IncidentDetailPage() {
   const { incidentId } = useParams<{ incidentId: string }>();
-  const { activeProjectId, activeProject } = useProject();
+  const { user } = useAuth();
+  const { activeProject } = useProject();
+  const projectId = useResolvedProjectId();
   const queryClient = useQueryClient();
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
-  const [resolveNote, setResolveNote] = useState('Root cause mitigated and verified.');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState('');
+  const [redactCommentId, setRedactCommentId] = useState<string | null>(null);
+  const [resolveNote, setResolveNote] = useState('');
+  const [jobId, setJobId] = useState('');
+  const [timelinePage, setTimelinePage] = useState(0);
+  const [rootCauseConfirmed, setRootCauseConfirmed] = useState(false);
   const [selectedAnalysisIdx, setSelectedAnalysisIdx] = useState(0);
+  const [pendingLifecycle, setPendingLifecycle] = useState<LifecycleAction | null>(null);
+  const [activeEvidenceId, setActiveEvidenceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActionError(null);
+    setCommentText('');
+    setEditingCommentId(null);
+    setEditingCommentBody('');
+    setRedactCommentId(null);
+    setResolveNote('');
+    setJobId('');
+    setTimelinePage(0);
+    setRootCauseConfirmed(false);
+    setSelectedAnalysisIdx(0);
+    setPendingLifecycle(null);
+    setActiveEvidenceId(null);
+  }, [projectId, incidentId]);
 
   const canAct = activeProject?.currentUserRole !== 'VIEWER';
+  const canManage = ['OWNER', 'MAINTAINER'].includes(activeProject?.currentUserRole || '');
 
   const incidentQuery = useQuery({
-    queryKey: ['incidents', activeProjectId, incidentId],
-    queryFn: () => incidentApi.get(activeProjectId!, incidentId!),
-    enabled: Boolean(activeProjectId && incidentId),
+    queryKey: ['incidents', projectId, incidentId],
+    queryFn: () => incidentApi.get(projectId!, incidentId!),
+    enabled: Boolean(projectId && incidentId),
   });
 
   const timelineQuery = useQuery({
-    queryKey: ['incidents', activeProjectId, incidentId, 'timeline'],
-    queryFn: () => incidentApi.timeline(activeProjectId!, incidentId!),
-    enabled: Boolean(activeProjectId && incidentId),
+    queryKey: ['incidents', projectId, incidentId, 'timeline', timelinePage],
+    queryFn: () => incidentApi.timeline(projectId!, incidentId!, timelinePage),
+    enabled: Boolean(projectId && incidentId),
   });
 
   const commentsQuery = useQuery({
-    queryKey: ['incidents', activeProjectId, incidentId, 'comments'],
-    queryFn: () => incidentApi.comments(activeProjectId!, incidentId!),
-    enabled: Boolean(activeProjectId && incidentId),
+    queryKey: ['incidents', projectId, incidentId, 'comments'],
+    queryFn: () => incidentApi.comments(projectId!, incidentId!),
+    enabled: Boolean(projectId && incidentId),
   });
 
   const analysesQuery = useQuery({
-    queryKey: ['analyses', activeProjectId, incidentId],
-    queryFn: () => analysisApi.list(activeProjectId!, incidentId!),
-    enabled: Boolean(activeProjectId && incidentId),
+    queryKey: ['analyses', projectId, incidentId],
+    queryFn: () => analysisApi.list(projectId!, incidentId!),
+    enabled: Boolean(projectId && incidentId),
   });
 
   const analyses = analysesQuery.data?.content ?? [];
   const activeAnalysis = analyses[selectedAnalysisIdx] ?? analyses[0] ?? null;
 
   const evidenceQuery = useQuery({
-    queryKey: ['analyses', activeProjectId, incidentId, activeAnalysis?.analysisId, 'evidence'],
-    queryFn: () => analysisApi.evidence(activeProjectId!, incidentId!, activeAnalysis!.analysisId),
-    enabled: Boolean(activeProjectId && incidentId && activeAnalysis?.analysisId),
+    queryKey: ['analyses', projectId, incidentId, activeAnalysis?.analysisId, 'evidence'],
+    queryFn: () => analysisApi.evidence(projectId!, incidentId!, activeAnalysis!.analysisId),
+    enabled: Boolean(projectId && incidentId && activeAnalysis?.analysisId),
   });
 
   const refreshAll = () => {
-    void queryClient.invalidateQueries({ queryKey: ['incidents', activeProjectId, incidentId] });
-    void queryClient.invalidateQueries({ queryKey: ['analyses', activeProjectId, incidentId] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['incidents', projectId, incidentId] });
+    void queryClient.invalidateQueries({ queryKey: ['incidents', projectId] });
+    void queryClient.invalidateQueries({ queryKey: ['analyses', projectId, incidentId] });
   };
 
   const lifecycleMutation = useMutation({
-    mutationFn: async (action: 'ack' | 'investigate' | 'mitigate' | 'resolve' | 'reopen') => {
+    mutationFn: async (action: LifecycleAction) => {
       const inc = incidentQuery.data!;
       switch (action) {
         case 'ack':
-          return incidentApi.acknowledge(activeProjectId!, inc.id, inc.version);
+          return incidentApi.acknowledge(projectId!, inc.id, inc.version);
         case 'investigate':
-          return incidentApi.investigate(activeProjectId!, inc.id, 'Investigating telemetry & RAG citations', 'Pending', inc.version);
+          return incidentApi.investigate(projectId!, inc.id, resolveNote.trim(), '', inc.version);
         case 'mitigate':
-          return incidentApi.mitigate(activeProjectId!, inc.id, 'Mitigation rollout active', inc.version);
+          return incidentApi.mitigate(projectId!, inc.id, resolveNote.trim(), inc.version);
         case 'resolve':
-          return incidentApi.resolve(activeProjectId!, inc.id, resolveNote, true, inc.version);
+          return incidentApi.resolve(projectId!, inc.id, resolveNote.trim(), rootCauseConfirmed, inc.version);
         case 'reopen':
-          return incidentApi.reopen(activeProjectId!, inc.id, 'Regression observed', inc.version);
+          return incidentApi.reopen(projectId!, inc.id, resolveNote.trim(), inc.version);
       }
     },
     onSuccess: () => {
       setActionError(null);
+      setPendingLifecycle(null);
+      setResolveNote('');
+      setRootCauseConfirmed(false);
       refreshAll();
     },
-    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Transition failed'),
+    onError: (err) => {
+      setPendingLifecycle(null);
+      setActionError(err instanceof ApiError ? err.message : 'Transition failed');
+    },
   });
 
   const triggerAiMutation = useMutation({
-    mutationFn: () => analysisApi.trigger(activeProjectId!, incidentId!, 'Manual analyst investigation trigger'),
-    onSuccess: () => {
+    mutationFn: () => analysisApi.trigger(projectId!, incidentId!, 'Manual analyst investigation trigger'),
+    onSuccess: (data) => {
+      setJobId(data.jobId);
       setActionError(null);
       refreshAll();
     },
@@ -92,92 +144,145 @@ export function IncidentDetailPage() {
 
   const feedbackMutation = useMutation({
     mutationFn: (feedbackType: 'HELPFUL' | 'INCORRECT_HYPOTHESIS') =>
-      analysisApi.feedback(activeProjectId!, incidentId!, activeAnalysis!.analysisId, {
+      analysisApi.feedback(projectId!, incidentId!, activeAnalysis!.analysisId, {
         feedbackType,
         rating: feedbackType === 'HELPFUL' ? 5 : 2,
-        comments: feedbackType === 'HELPFUL' ? 'Verified against production evidence' : 'Needs deeper log context',
       }),
     onSuccess: refreshAll,
   });
 
   const addCommentMutation = useMutation({
-    mutationFn: () => incidentApi.addComment(activeProjectId!, incidentId!, commentText),
+    mutationFn: () => incidentApi.addComment(projectId!, incidentId!, commentText.trim()),
     onSuccess: () => {
       setCommentText('');
-      void queryClient.invalidateQueries({ queryKey: ['incidents', activeProjectId, incidentId, 'comments'] });
+      void queryClient.invalidateQueries({ queryKey: ['incidents', projectId, incidentId, 'comments'] });
     },
   });
 
-  if (incidentQuery.isLoading) return <LoadingPanel label="Loading incident dossier..." />;
-  if (incidentQuery.isError) return <ErrorPanel message={(incidentQuery.error as Error).message} />;
+  const editCommentMutation = useMutation({
+    mutationFn: ({ commentId, version }: { commentId: string; version: number }) =>
+      incidentApi.editComment(projectId!, incidentId!, commentId, editingCommentBody.trim(), version),
+    onSuccess: () => {
+      setEditingCommentId(null);
+      setEditingCommentBody('');
+      void queryClient.invalidateQueries({ queryKey: ['incidents', projectId, incidentId, 'comments'] });
+    },
+  });
+
+  const redactCommentMutation = useMutation({
+    mutationFn: (commentId: string) => incidentApi.redactComment(projectId!, incidentId!, commentId),
+    onSuccess: () => {
+      setRedactCommentId(null);
+      void queryClient.invalidateQueries({ queryKey: ['incidents', projectId, incidentId, 'comments'] });
+    },
+  });
+
+  if (!projectId || !incidentId) {
+    return <ErrorPanel message="Select a project to inspect this incident." />;
+  }
+  if (incidentQuery.isLoading) {
+    return <LoadingPanel label="Loading incident dossier..." />;
+  }
+  if (incidentQuery.isError) {
+    return (
+      <ErrorPanel
+        message={(incidentQuery.error as Error).message}
+        onRetry={() => void incidentQuery.refetch()}
+      />
+    );
+  }
+
   const inc = incidentQuery.data!;
 
+  const requestTransition = (op: LifecycleAction) => {
+    if (op !== 'ack' && !resolveNote.trim()) {
+      setActionError('Enter an action summary note before executing this transition.');
+      return;
+    }
+    setActionError(null);
+    if (op === 'ack') {
+      lifecycleMutation.mutate('ack');
+    } else {
+      setPendingLifecycle(op);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3">
-        <Link to="/incidents" className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:underline w-fit">
-          <ArrowLeft className="h-3.5 w-3.5" />
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="space-y-3 pb-4 border-b border-border">
+        <Link
+          to={buildProjectPath(projectId, 'incidents')}
+          className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-fg hover:underline w-fit"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to Incidents
         </Link>
 
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="font-mono text-sm font-bold text-blue-400">{inc.reference}</span>
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-sm font-bold text-fg">{inc.reference}</span>
               <SeverityBadge severity={inc.severity} />
               <StatusBadge status={inc.status} />
-              <span className="text-xs text-muted">
+              <span className="text-xs text-muted font-mono">
                 {inc.serviceName} &bull; {inc.environment} &bull; v{inc.version}
               </span>
             </div>
             <h1 className="text-xl font-bold">{inc.title}</h1>
-            {inc.description && <p className="mt-1 text-sm text-muted">{inc.description}</p>}
+            {inc.description && <p className="text-xs text-muted leading-relaxed">{inc.description}</p>}
           </div>
 
           {canAct && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {inc.status === 'OPEN' && (
                 <button
                   type="button"
-                  onClick={() => lifecycleMutation.mutate('ack')}
-                  className="rounded-md bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+                  disabled={lifecycleMutation.isPending}
+                  onClick={() => requestTransition('ack')}
+                  className="secondary"
                 >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
                   Acknowledge
                 </button>
               )}
-              {['OPEN', 'ACKNOWLEDGED', 'REOPENED'].includes(inc.status) && (
+              {['OPEN', 'ACKNOWLEDGED'].includes(inc.status) && (
                 <button
                   type="button"
-                  onClick={() => lifecycleMutation.mutate('investigate')}
-                  className="rounded-md border border-border bg-elevated hover:bg-surface px-3 py-1.5 text-xs font-semibold"
+                  disabled={lifecycleMutation.isPending}
+                  onClick={() => requestTransition('investigate')}
+                  className="secondary"
                 >
                   Start Investigation
                 </button>
               )}
-              {['ACKNOWLEDGED', 'INVESTIGATING', 'REOPENED'].includes(inc.status) && (
+              {['ACKNOWLEDGED', 'INVESTIGATING'].includes(inc.status) && (
                 <button
                   type="button"
-                  onClick={() => lifecycleMutation.mutate('mitigate')}
-                  className="rounded-md bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-white"
+                  disabled={lifecycleMutation.isPending}
+                  onClick={() => requestTransition('mitigate')}
+                  className="secondary"
                 >
                   Mark Mitigated
                 </button>
               )}
-              {['ACKNOWLEDGED', 'INVESTIGATING', 'MITIGATED', 'REOPENED'].includes(inc.status) && (
+              {['ACKNOWLEDGED', 'INVESTIGATING', 'MITIGATED'].includes(inc.status) && (
                 <button
                   type="button"
-                  onClick={() => lifecycleMutation.mutate('resolve')}
-                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white"
+                  disabled={lifecycleMutation.isPending}
+                  onClick={() => requestTransition('resolve')}
+                  className="secondary border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
                 >
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Resolve
                 </button>
               )}
               {inc.status === 'RESOLVED' && (
                 <button
                   type="button"
-                  onClick={() => lifecycleMutation.mutate('reopen')}
-                  className="rounded-md bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-semibold text-white"
+                  disabled={lifecycleMutation.isPending}
+                  onClick={() => requestTransition('reopen')}
+                  className="danger"
                 >
                   Reopen
                 </button>
@@ -186,9 +291,9 @@ export function IncidentDetailPage() {
                 type="button"
                 onClick={() => triggerAiMutation.mutate()}
                 disabled={triggerAiMutation.isPending}
-                className="inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white"
+                className="primary"
               >
-                <BrainCircuit className="h-3.5 w-3.5" />
+                <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" />
                 {triggerAiMutation.isPending ? 'Queuing AI...' : 'Trigger AI Investigation'}
               </button>
             </div>
@@ -196,37 +301,92 @@ export function IncidentDetailPage() {
         </div>
       </div>
 
+      {jobId && <Job id={jobId} project={inc.projectId} incident={inc.id} change={setJobId} />}
       {actionError && <ErrorPanel message={actionError} />}
 
-      {canAct && ['ACKNOWLEDGED', 'INVESTIGATING', 'MITIGATED', 'REOPENED'].includes(inc.status) && (
-        <Card className="p-3 flex flex-col sm:flex-row items-center gap-3">
-          <label htmlFor="resolve-note" className="text-xs text-muted whitespace-nowrap">
-            Resolution Summary:
+      {canAct && inc.status !== 'MERGED' && (
+        <Card className="p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <label htmlFor="resolve-note" className="text-xs font-semibold text-muted whitespace-nowrap">
+            Action Summary
           </label>
           <input
             id="resolve-note"
+            placeholder="Describe investigation, mitigation, resolution or reopening reason..."
             value={resolveNote}
             onChange={(e) => setResolveNote(e.target.value)}
-            className="flex-1 rounded border border-border bg-canvas px-3 py-1.5 text-xs"
+            className="field flex-1 text-xs"
           />
+          <label className="inline-flex items-center gap-1.5 text-xs text-muted cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={rootCauseConfirmed}
+              onChange={(e) => setRootCauseConfirmed(e.target.checked)}
+            />
+            <span>Root cause confirmed</span>
+          </label>
         </Card>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* AI Root Cause & RAG Citations */}
-        <div className="lg:col-span-2 space-y-4">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      {/* Three-part Incident Investigation Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {/* Left Section: Metadata, Tools, Evidence, Postmortem */}
+        <div className="xl:col-span-4 space-y-4">
+          {inc.detection && (
+            <Card className="text-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Detection Trigger</h2>
+                <span className="font-mono text-[11px] text-fg">{inc.detection.ruleType}</span>
+              </div>
+              <p className="text-muted">
+                Observed <strong className="text-fg">{inc.detection.observedValue}</strong> / Threshold{' '}
+                <strong className="text-fg">{inc.detection.threshold}</strong> over{' '}
+                <strong className="text-fg">{inc.detection.windowSeconds}s</strong>
+              </p>
+              <code className="block break-all text-[11px] text-muted">Rule {inc.detection.ruleId}</code>
+            </Card>
+          )}
+
+          {(inc.investigationSummary || inc.suspectedCause || inc.mitigationSummary) && (
+            <Card className="space-y-2 text-xs">
+              <h2 className="text-sm font-semibold">Operational Notes</h2>
+              {inc.investigationSummary && (
+                <div>
+                  <span className="text-muted font-semibold">Investigation: </span>
+                  <span>{inc.investigationSummary}</span>
+                </div>
+              )}
+              {inc.suspectedCause && (
+                <div>
+                  <span className="text-muted font-semibold">Suspected Cause: </span>
+                  <span>{inc.suspectedCause}</span>
+                </div>
+              )}
+              {inc.mitigationSummary && (
+                <div>
+                  <span className="text-muted font-semibold">Mitigation: </span>
+                  <span>{inc.mitigationSummary}</span>
+                </div>
+              )}
+            </Card>
+          )}
+
+          <IncidentTools i={inc} canAct={canAct} manage={canManage} />
+        </div>
+
+        {/* Center Section: Structured AI Investigation & Responder Comments */}
+        <div className="xl:col-span-5 space-y-4" id="analysis">
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-violet-400" aria-hidden="true" />
-                AI Root Cause Analysis & Grounded RAG Citations
+                <Sparkles className="h-4 w-4 text-fg" aria-hidden="true" />
+                AI Root Cause Analysis
               </h2>
               {analyses.length > 1 && (
                 <select
                   aria-label="Select AI analysis revision"
                   value={selectedAnalysisIdx}
                   onChange={(e) => setSelectedAnalysisIdx(Number(e.target.value))}
-                  className="rounded border border-border bg-canvas px-2 py-1 text-xs"
+                  className="field w-auto text-xs"
                 >
                   {analyses.map((a, idx) => (
                     <option key={a.analysisId} value={idx}>
@@ -237,10 +397,23 @@ export function IncidentDetailPage() {
               )}
             </div>
 
-            {!activeAnalysis ? (
-              <p className="text-xs text-muted py-4">
-                No completed AI investigation yet. Trigger an AI investigation above to analyze correlated logs, metrics, and RAG runbooks.
+            {(evidenceQuery.error || feedbackMutation.error) && (
+              <p role="alert" className="text-xs text-red-400">
+                {(evidenceQuery.error as Error)?.message || (feedbackMutation.error as Error)?.message}
               </p>
+            )}
+
+            {analysesQuery.isPending ? (
+              <p className="text-xs text-muted">Loading investigations...</p>
+            ) : analysesQuery.error ? (
+              <p role="alert" className="text-xs text-red-400">
+                {(analysesQuery.error as Error).message}
+              </p>
+            ) : !activeAnalysis ? (
+              <div className="rounded border border-dashed border-border p-5 text-center text-xs text-muted">
+                No completed AI investigation yet. Trigger an AI investigation above to analyze correlated logs
+                and historical RAG runbooks.
+              </div>
             ) : (
               <div className="space-y-4">
                 <div className="rounded-md border border-border bg-canvas p-3 text-xs space-y-1.5">
@@ -253,79 +426,37 @@ export function IncidentDetailPage() {
                   <p className="text-sm text-fg leading-relaxed">{activeAnalysis.summary}</p>
                 </div>
 
-                {activeAnalysis.hypotheses.map((h) => (
-                  <div key={h.hypothesisId} className="rounded-md border border-border bg-elevated/40 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold">
-                        <span className="font-mono text-violet-400 mr-2">{h.hypothesisId}</span>
-                        {h.title}
-                      </h3>
-                      <span className="rounded bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-blue-400">
-                        {h.confidence} CONFIDENCE
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted">{h.description}</p>
+                <Report result={activeAnalysis} />
 
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {h.evidenceIds.map((eid) => (
-                        <span
-                          key={eid}
-                          className="rounded border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[11px] text-blue-300"
-                        >
-                          {eid}
-                        </span>
-                      ))}
-                      {h.historicalKnowledgeIds.map((kid) => (
-                        <span
-                          key={kid}
-                          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300"
-                        >
-                          RAG:{kid}
-                        </span>
-                      ))}
-                    </div>
-
-                    {h.verificationSteps.length > 0 && (
-                      <ul className="list-disc pl-4 text-xs text-muted space-y-0.5">
-                        {h.verificationSteps.map((step, i) => (
-                          <li key={i}>{step}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-
-                {(evidenceQuery.data ?? []).length > 0 && (
-                  <div className="border-t border-border pt-3">
-                    <p className="text-xs font-semibold text-muted mb-2">Verified Evidence Registry</p>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                      {evidenceQuery.data!.map((ev) => (
-                        <div key={ev.evidenceIdentifier} className="rounded border border-border bg-canvas px-2.5 py-1.5 text-xs">
-                          <span className="font-mono text-blue-400 mr-2">{ev.evidenceIdentifier}</span>
-                          <span className="text-muted">[{ev.evidenceType}] </span>
-                          <span>{ev.sanitizedSummary}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <div className="space-y-3">
+                  {activeAnalysis.hypotheses.map((h) => (
+                    <HypothesisCard
+                      key={h.hypothesisId}
+                      hypothesis={h}
+                      evidence={evidenceQuery.data || []}
+                      onSelectEvidence={(eid) => setActiveEvidenceId(eid)}
+                    />
+                  ))}
+                </div>
 
                 {canAct && (
-                  <div className="flex items-center gap-2 border-t border-border pt-3 text-xs">
-                    <span className="text-muted">Rate this investigation:</span>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs">
+                    <span className="text-muted">Feedback for AI calibration:</span>
                     <button
                       type="button"
+                      disabled={feedbackMutation.isPending}
                       onClick={() => feedbackMutation.mutate('HELPFUL')}
                       className="inline-flex items-center gap-1 rounded border border-emerald-500/40 px-2.5 py-1 text-emerald-400 hover:bg-emerald-500/15"
                     >
-                      <ThumbsUp className="h-3.5 w-3.5" /> Helpful
+                      <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" /> Helpful
                     </button>
                     <button
                       type="button"
+                      disabled={feedbackMutation.isPending}
                       onClick={() => feedbackMutation.mutate('INCORRECT_HYPOTHESIS')}
                       className="inline-flex items-center gap-1 rounded border border-red-500/40 px-2.5 py-1 text-red-400 hover:bg-red-500/15"
                     >
-                      <ThumbsDown className="h-3.5 w-3.5" /> Incorrect
+                      <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" /> Incorrect
                     </button>
                   </div>
                 )}
@@ -334,22 +465,83 @@ export function IncidentDetailPage() {
           </Card>
 
           {/* Comments */}
-          <Card>
-            <h2 className="text-sm font-semibold flex items-center gap-2 mb-3">
-              <MessageSquare className="h-4 w-4 text-blue-400" aria-hidden="true" />
+          <Card className="space-y-3">
+            <h2 className="text-sm font-semibold flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-fg" aria-hidden="true" />
               Responder Notes
             </h2>
-            <div className="space-y-2 mb-3">
-              {(commentsQuery.data?.content ?? []).map((c) => (
-                <div key={c.id} className="rounded border border-border bg-canvas p-2.5 text-xs">
-                  <div className="flex justify-between text-muted mb-1">
-                    <span className="font-medium text-fg">{c.authorDisplayName ?? c.commentType}</span>
-                    <span>{formatDateTime(c.createdAt)}</span>
+            {commentsQuery.error && (
+              <p role="alert" className="text-xs text-red-400">
+                {(commentsQuery.error as Error).message}
+              </p>
+            )}
+            <div className="space-y-2">
+              {(commentsQuery.data?.content ?? []).length === 0 && (
+                <p className="text-xs text-muted">No comments posted yet.</p>
+              )}
+              {(commentsQuery.data?.content ?? []).map((c) => {
+                const isAuthor = c.authorId === user?.id;
+                return (
+                  <div key={c.id} className="rounded border border-border bg-canvas p-2.5 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-muted">
+                      <span className="font-medium text-fg">{c.authorDisplayName ?? c.commentType}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="tabular-nums">{formatDateTime(c.createdAt)}</span>
+                        {!c.redacted && (isAuthor || canManage) && canAct && (
+                          <div className="flex items-center gap-1">
+                            {isAuthor && (
+                              <button
+                                type="button"
+                                aria-label="Edit comment"
+                                onClick={() => {
+                                  setEditingCommentId(c.id);
+                                  setEditingCommentBody(c.content);
+                                }}
+                                className="p-0.5 hover:text-fg"
+                              >
+                                <Edit3 className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label="Redact comment"
+                              onClick={() => setRedactCommentId(c.id)}
+                              className="p-0.5 hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {editingCommentId === c.id ? (
+                      <form
+                        className="flex gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          editCommentMutation.mutate({ commentId: c.id, version: c.version });
+                        }}
+                      >
+                        <input
+                          value={editingCommentBody}
+                          onChange={(e) => setEditingCommentBody(e.target.value)}
+                          className="field text-xs flex-1"
+                        />
+                        <button type="submit" className="primary">
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setEditingCommentId(null)} className="secondary">
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <p className={c.redacted ? 'italic text-muted' : 'text-fg'}>{c.content}</p>
+                    )}
                   </div>
-                  <p>{c.content}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
+
             {canAct && (
               <form
                 onSubmit={(e) => {
@@ -362,12 +554,10 @@ export function IncidentDetailPage() {
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                   placeholder="Add triage note or hypothesis observation..."
-                  className="flex-1 rounded border border-border bg-canvas px-3 py-1.5 text-xs"
+                  aria-label="Comment content"
+                  className="field text-xs flex-1"
                 />
-                <button
-                  type="submit"
-                  className="rounded bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white"
-                >
+                <button type="submit" disabled={addCommentMutation.isPending} className="primary">
                   Post Note
                 </button>
               </form>
@@ -375,20 +565,91 @@ export function IncidentDetailPage() {
           </Card>
         </div>
 
-        {/* Timeline */}
-        <Card className="h-fit">
-          <h2 className="text-sm font-semibold mb-3">Incident Audit Timeline</h2>
-          <ol className="space-y-3 border-l border-border pl-3">
-            {(timelineQuery.data?.content ?? []).map((item) => (
-              <li key={item.id} className="text-xs">
-                <p className="font-mono text-[11px] text-blue-400">{item.eventType}</p>
-                <p className="text-fg mt-0.5">{item.summary}</p>
-                <p className="text-[11px] text-muted mt-0.5">{formatDateTime(item.occurredAt)}</p>
-              </li>
-            ))}
-          </ol>
-        </Card>
+        {/* Right Section: Audit Timeline */}
+        <div className="xl:col-span-3">
+          <Card className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Audit Timeline</h2>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  className="secondary px-2 py-1"
+                  disabled={timelinePage <= 0}
+                  onClick={() => setTimelinePage((p) => p - 1)}
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  className="secondary px-2 py-1"
+                  disabled={!timelineQuery.data?.hasMore}
+                  onClick={() => setTimelinePage((p) => p + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+
+            {timelineQuery.isPending ? (
+              <p className="text-xs text-muted">Loading events...</p>
+            ) : timelineQuery.error ? (
+              <p role="alert" className="text-xs text-red-400">
+                {(timelineQuery.error as Error).message}
+              </p>
+            ) : (
+              <ol className="space-y-3 border-l border-border pl-3.5">
+                {(timelineQuery.data?.content ?? []).map((item) => (
+                  <li key={item.id} className="text-xs">
+                    <p className="font-mono text-[11px] text-fg font-semibold">
+                      {item.eventType} &bull; {item.actorType}{' '}
+                      {item.actorType !== 'SYSTEM' && (item.actorDisplayName || item.actorId)}
+                    </p>
+                    <p className="text-fg mt-0.5">{item.summary}</p>
+                    <p className="text-[11px] text-muted mt-0.5 tabular-nums">
+                      {formatDateTime(item.occurredAt)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingLifecycle !== null}
+        title={
+          pendingLifecycle === 'resolve'
+            ? 'Resolve Incident?'
+            : pendingLifecycle === 'reopen'
+              ? 'Reopen Resolved Incident?'
+              : pendingLifecycle === 'mitigate'
+                ? 'Mark Incident Mitigated?'
+                : 'Start Active Investigation?'
+        }
+        description={`Execute transition "${pendingLifecycle}" on ${inc.reference} with note: "${resolveNote}"`}
+        confirmLabel="Confirm Transition"
+        variant={pendingLifecycle === 'reopen' ? 'danger' : 'primary'}
+        pending={lifecycleMutation.isPending}
+        onConfirm={() => pendingLifecycle && lifecycleMutation.mutate(pendingLifecycle)}
+        onCancel={() => setPendingLifecycle(null)}
+      />
+
+      <ConfirmDialog
+        open={redactCommentId !== null}
+        title="Redact Responder Note?"
+        description="Redacting removes the comment body from display while preserving the audit placeholder. Continue?"
+        confirmLabel="Redact Note"
+        pending={redactCommentMutation.isPending}
+        onConfirm={() => redactCommentId && redactCommentMutation.mutate(redactCommentId)}
+        onCancel={() => setRedactCommentId(null)}
+      />
+
+      <EvidenceDrawer
+        evidenceId={activeEvidenceId}
+        evidence={evidenceQuery.data || []}
+        onClose={() => setActiveEvidenceId(null)}
+      />
     </div>
   );
 }

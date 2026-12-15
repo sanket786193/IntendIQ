@@ -25,6 +25,6 @@ export default function () {
     headers: { 'Content-Type': 'application/json', 'X-IncidentIQ-API-Key': API_KEY },
   });
   recordOutcome(res, 1);
-  check(res, { 'ingested 202': (r) => r.status === 202 });
+  check(res, { 'ingested 201/200': (r) => r.status === 201 || r.status === 200 });
   sleep(0.05);
 }

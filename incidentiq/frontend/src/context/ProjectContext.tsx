@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { projectApi } from '@/lib/endpoints';
@@ -17,7 +17,8 @@ const ProjectContext = createContext<ProjectContextValue | undefined>(undefined)
 const ACTIVE_PROJECT_KEY = 'iiq_active_project';
 
 export function ProjectProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const wasAuthenticated = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(ACTIVE_PROJECT_KEY);
@@ -26,16 +27,29 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
+  useEffect(() => {
+    if (isAuthenticated) {
+      wasAuthenticated.current = true;
+    } else if (wasAuthenticated.current) {
+      wasAuthenticated.current = false;
+      setSelectedId(null);
+      try {
+        localStorage.removeItem(ACTIVE_PROJECT_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, [isAuthenticated]);
+
   const query = useQuery({
-    queryKey: ['projects'],
+    queryKey: ['projects', user?.id],
     queryFn: () => projectApi.list(),
     enabled: isAuthenticated,
     staleTime: 30_000,
   });
 
   const projects = query.data?.content ?? [];
-  const activeProject =
-    projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
+  const activeProject = projects.find((p) => p.id === selectedId) ?? projects[0] ?? null;
 
   useEffect(() => {
     if (activeProject && activeProject.id !== selectedId) {

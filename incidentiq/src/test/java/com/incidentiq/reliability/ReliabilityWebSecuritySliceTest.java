@@ -45,7 +45,7 @@ class ReliabilityWebSecuritySliceTest {
         UUID pId = UUID.randomUUID();
         UUID incId = UUID.randomUUID();
         MockHttpServletRequest req = new MockHttpServletRequest(
-                "POST", "/api/v1/projects/" + pId + "/incidents/" + incId + "/analysis");
+                "POST", "/api/v1/projects/" + pId + "/incidents/" + incId + "/analyses");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
         filter.doFilter(req, res, (r, s) -> {
@@ -90,13 +90,27 @@ class ReliabilityWebSecuritySliceTest {
                 .thenReturn(RateLimitDecision.reject(30L, true, "redis_unavailable_fail_closed"));
 
         MockHttpServletRequest aiReq = new MockHttpServletRequest(
-                "POST", "/api/v1/projects/" + UUID.randomUUID() + "/incidents/" + UUID.randomUUID() + "/analysis");
+                "POST", "/api/v1/projects/" + UUID.randomUUID() + "/incidents/" + UUID.randomUUID() + "/analyses");
         MockHttpServletResponse aiRes = new MockHttpServletResponse();
         filter.doFilter(aiReq, aiRes, (r, s) -> {
             throw new AssertionError("Fail-closed AI should reject with 503");
         });
         assertThat(aiRes.getStatus()).isEqualTo(503);
         assertThat(aiRes.getContentAsString()).contains("QUOTA_BACKEND_UNAVAILABLE");
+
+        // Also verify SSE stream route (/events/stream) maps to SSE_CONNECTION / SSE_STREAM
+        when(backpressure.evaluateAndAdmit(BackpressurePort.WorkClass.SSE_STREAM))
+                .thenReturn(new BackpressurePort.Decision(true, BackpressurePort.Level.NORMAL, 0, "ok"));
+        when(rateLimiter.consume(eq(RateLimitCategory.SSE_CONNECTION), any(), anyString(), anyLong()))
+                .thenReturn(RateLimitDecision.reject(12L, false, "redis_token_bucket"));
+        MockHttpServletRequest sseReq = new MockHttpServletRequest(
+                "GET", "/api/v1/projects/" + UUID.randomUUID() + "/events/stream");
+        MockHttpServletResponse sseRes = new MockHttpServletResponse();
+        filter.doFilter(sseReq, sseRes, (r, s) -> {
+            throw new AssertionError("SSE rate limit should return 429");
+        });
+        assertThat(sseRes.getStatus()).isEqualTo(429);
+        assertThat(sseRes.getHeader("Retry-After")).isEqualTo("12");
     }
 
     private static <T> ObjectProvider<T> providerOf(T instance) {

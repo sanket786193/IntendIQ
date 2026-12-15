@@ -1,5 +1,6 @@
 import type { AuthTokens, ProblemDetail } from '@/types/api';
 
+export const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'iiq_auth_tokens';
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -16,21 +17,23 @@ export class ApiError extends Error {
   }
 }
 
+let accessToken = '';
 export const tokenStore = {
   get(): AuthTokens | null {
     try {
       const raw = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as AuthTokens) : null;
+      return raw ? { ...(JSON.parse(raw) as AuthTokens), accessToken } : null;
     } catch {
       return null;
     }
   },
   set(tokens: AuthTokens | null) {
+    accessToken = tokens?.accessToken || '';
     try {
       if (!tokens) {
         sessionStorage.removeItem(TOKEN_STORAGE_KEY);
       } else {
-        sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens));
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ ...tokens, accessToken: undefined }));
       }
     } catch {
       // Ignore storage restricted frames
@@ -47,7 +50,7 @@ export function setOnUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 export function setOnDegradedStatusHandler(
-  handler: ((status: number | null, retryAfterSeconds?: number) => void) | null
+  handler: ((status: number | null, retryAfterSeconds?: number) => void) | null,
 ) {
   onDegradedStatusHandler = handler;
 }
@@ -63,21 +66,24 @@ export async function refreshAccessTokenSingleFlight(): Promise<string | null> {
 
   refreshPromise = (async () => {
     try {
-      const res = await fetch('/api/v1/auth/refresh', {
+      const res = await fetch(apiBase + '/api/v1/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
         signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS),
       });
+      if (tokenStore.get()?.refreshToken !== current.refreshToken) return null;
       if (!res.ok) {
         tokenStore.set(null);
         onUnauthorizedHandler?.();
         return null;
       }
       const next = (await res.json()) as AuthTokens;
+      if (tokenStore.get()?.refreshToken !== current.refreshToken) return null;
       tokenStore.set(next);
       return next.accessToken;
     } catch {
+      if (tokenStore.get()?.refreshToken !== current.refreshToken) return null;
       tokenStore.set(null);
       onUnauthorizedHandler?.();
       return null;
@@ -95,12 +101,20 @@ async function parseError(res: Response): Promise<ApiError> {
   try {
     const data = (await res.json()) as ProblemDetail;
     const baseDetail = data.detail || data.title || `HTTP ${res.status}`;
+    const fieldMap = data.errors ?? data.fieldErrors;
+    const fieldEntries = fieldMap
+      ? Object.entries(fieldMap)
+          .filter(([, msg]) => Boolean(msg))
+          .map(([field, msg]) => `${field}: ${msg}`)
+      : [];
+    const detailWithFields =
+      fieldEntries.length > 0 ? `${baseDetail} (${fieldEntries.join('; ')})` : baseDetail;
     const friendly =
       res.status === 409
-        ? `Conflict: ${baseDetail} Refresh the resource and retry.`
+        ? `Conflict: ${detailWithFields} Refresh the resource and retry.`
         : res.status === 429 || res.status === 503
-          ? `${baseDetail}${retryAfterSeconds ? ` (retry after ${retryAfterSeconds}s)` : ''}`
-          : baseDetail;
+          ? `${detailWithFields}${retryAfterSeconds ? ` (retry after ${retryAfterSeconds}s)` : ''}`
+          : detailWithFields;
     return new ApiError(res.status, friendly, data, retryAfterSeconds);
   } catch {
     return new ApiError(res.status, `HTTP ${res.status} ${res.statusText}`, undefined, retryAfterSeconds);
@@ -110,7 +124,7 @@ async function parseError(res: Response): Promise<ApiError> {
 async function fetchWithBoundedTimeout(
   path: string,
   init: RequestInit,
-  timeoutMs: number
+  timeoutMs: number,
 ): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
@@ -124,7 +138,7 @@ async function fetchWithBoundedTimeout(
     }
   }
   try {
-    return await fetch(path, { ...init, signal: controller.signal });
+    return await fetch(apiBase + path, { ...init, signal: controller.signal });
   } finally {
     globalThis.clearTimeout(timeoutId);
     callerSignal?.removeEventListener('abort', onAbort);
@@ -133,9 +147,15 @@ async function fetchWithBoundedTimeout(
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { skipAuth?: boolean; retryOn401?: boolean; timeoutMs?: number } = {}
+  options: RequestInit & { skipAuth?: boolean; retryOn401?: boolean; timeoutMs?: number } = {},
 ): Promise<T> {
-  const { skipAuth = false, retryOn401 = true, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, headers, ...init } = options;
+  const {
+    skipAuth = false,
+    retryOn401 = true,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    headers,
+    ...init
+  } = options;
   const method = (init.method || 'GET').toUpperCase();
   const isSafeIdempotentRead = method === 'GET' || method === 'HEAD';
   const reqHeaders = new Headers(headers);
@@ -147,7 +167,11 @@ export async function apiRequest<T>(
 
   if (!skipAuth) {
     const tokens = tokenStore.get();
-    if (tokens?.accessToken) {
+    if (tokens?.refreshToken && !tokens.accessToken) {
+      const token = await refreshAccessTokenSingleFlight();
+      if (!token) throw new ApiError(401, 'Session expired');
+      reqHeaders.set('Authorization', 'Bearer ' + token);
+    } else if (tokens?.accessToken) {
       reqHeaders.set('Authorization', `Bearer ${tokens.accessToken}`);
     }
   }
@@ -160,8 +184,12 @@ export async function apiRequest<T>(
   }
 
   if (res.status === 401 && !skipAuth && retryOn401) {
-    const renewed = await refreshAccessTokenSingleFlight();
-    if (renewed) {
+    const live = tokenStore.get()?.accessToken;
+    const renewed =
+      live && reqHeaders.get('Authorization') !== 'Bearer ' + live
+        ? live
+        : await refreshAccessTokenSingleFlight();
+    if (renewed && isSafeIdempotentRead) {
       reqHeaders.set('Authorization', `Bearer ${renewed}`);
       res = await fetchWithBoundedTimeout(path, { ...init, headers: reqHeaders }, timeoutMs);
     }

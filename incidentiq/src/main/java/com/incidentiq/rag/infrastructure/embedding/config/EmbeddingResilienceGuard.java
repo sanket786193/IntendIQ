@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Component;
  * strict timeout enforcement, and vector dimension/finiteness verification.
  */
 @Component
-public class EmbeddingResilienceGuard {
+public class EmbeddingResilienceGuard implements DisposableBean {
 
     private final Semaphore bulkhead;
     private final ExecutorService executor;
@@ -182,6 +183,15 @@ public class EmbeddingResilienceGuard {
 
     public String circuitStateOf(EmbeddingProviderType provider) {
         return circuitBreakerPort.currentState(breakerName(provider)).name();
+    }
+
+    public boolean isExecutorShutdown() {
+        return executor.isShutdown();
+    }
+
+    @Override
+    public void destroy() {
+        executor.shutdownNow();
     }
 
     private static final class EmptyObjectProvider<T> implements org.springframework.beans.factory.ObjectProvider<T> {

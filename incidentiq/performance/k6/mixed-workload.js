@@ -27,7 +27,7 @@ export function ingestLogs() {
     }),
     { headers: { 'Content-Type': 'application/json', 'X-IncidentIQ-API-Key': API_KEY } }
   );
-  check(res, { 'ingest accepted': (r) => r.status === 202 });
+  check(res, { 'ingest accepted': (r) => r.status === 201 || r.status === 200 });
   sleep(0.1);
 }
 

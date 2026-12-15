@@ -1,0 +1,559 @@
+{
+  "info": {
+    "name": "IncidentIQ Complete Operational API Collection",
+    "description": "End-to-end Postman collection covering all 14 IncidentIQ modules: Authentication, Projects, Project Members, Services, Service Credentials, Log Ingestion, Detection Rules, Incidents, AI Investigations, Knowledge Base, Notifications, Dashboard, Analytics, and Health Checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8080" }
+  ],
+  "item": [
+    {
+      "name": "01. Authentication",
+      "item": [
+        {
+          "name": "Register User (Positive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Registered 201 or already exists 409', function () { pm.expect([201, 409]).to.include(pm.response.code); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Demo\",\n  \"lastName\": \"SRE\",\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Login User & Capture JWT (Positive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('refreshToken', body.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Invalid Password (Negative 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Rejects invalid credentials with 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"{{demoEmail}}\",\"password\":\"WrongPass123!\"}" },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Refresh Token Rotation (Positive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('refreshToken', body.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"refreshToken\":\"{{refreshToken}}\"}" },
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          }
+        },
+        {
+          "name": "Get Current User Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/users/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Projects",
+      "item": [
+        {
+          "name": "Create Project & Capture projectId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('projectId', pm.response.json().id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"E-Commerce Platform\",\"description\":\"Postman synthetic demo workspace\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects"
+          }
+        },
+        {
+          "name": "List Projects (Unauthenticated Negative 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Requires JWT 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/projects" }
+        }
+      ]
+    },
+    {
+      "name": "03. Project Members",
+      "item": [
+        {
+          "name": "List Project Members",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/members"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Services",
+      "item": [
+        {
+          "name": "Register Service & Capture serviceId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('serviceId', pm.response.json().id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Payment Service\",\"environment\":\"PRODUCTION\",\"technologyStack\":\"Java 21 / Spring Boot\",\"serviceVersion\":\"2.4.0\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Service Credentials",
+      "item": [
+        {
+          "name": "Generate Service API Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created 201', () => pm.response.to.have.status(201));",
+                  "const res = pm.response.json();",
+                  "pm.environment.set('serviceApiKey', res.apiKey);",
+                  "pm.environment.set('credentialId', res.credentialId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"name\":\"payment-shipper\",\"expiresInDays\":90}" },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/services/{{serviceId}}/credentials"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Log Ingestion",
+      "item": [
+        {
+          "name": "Ingest Batch Logs (Valid Service Key 202)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Accepted 202', () => pm.response.to.have.status(202));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-IncidentIQ-API-Key", "value": "{{serviceApiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"eventId\": \"pm-err-{{$timestamp}}-1\",\n      \"level\": \"ERROR\",\n      \"message\": \"HikariPool-1 - Connection is not available, request timed out after 30000ms\",\n      \"exceptionType\": \"java.sql.SQLTransientConnectionException\",\n      \"occurredAt\": \"{{$isoTimestamp}}\",\n      \"traceId\": \"trace-pm-001\",\n      \"attributes\": { \"httpStatus\": 500, \"latencyMs\": 30010 }\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/logs/ingest/batch"
+          }
+        },
+        {
+          "name": "Ingest Logs With JWT Instead of API Key (Negative 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('JWT rejected on ingestion chain 401', () => pm.response.to.have.status(401));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"eventId\":\"bad-1\",\"level\":\"INFO\",\"message\":\"test\",\"occurredAt\":\"{{$isoTimestamp}}\"}" },
+            "url": "{{baseUrl}}/api/v1/logs/ingest"
+          }
+        },
+        {
+          "name": "Search Project Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/logs?level=ERROR&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Detection Rules",
+      "item": [
+        {
+          "name": "Initialize Default Detection Rules",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detection-rules/defaults"
+          }
+        },
+        {
+          "name": "List Detection Rules & Capture ruleId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const items = pm.response.json().content || [];",
+                  "if (items.length > 0) pm.environment.set('ruleId', items[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/detection-rules"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Incidents",
+      "item": [
+        {
+          "name": "Create Manual Incident & Capture incidentId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created 201', () => pm.response.to.have.status(201));",
+                  "const inc = pm.response.json();",
+                  "pm.environment.set('incidentId', inc.id);",
+                  "pm.environment.set('incidentVersion', String(inc.version));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"serviceId\":\"{{serviceId}}\",\"title\":\"HikariPool connection exhaustion\",\"description\":\"Checkout latency spike\",\"severity\":\"HIGH\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents"
+          }
+        },
+        {
+          "name": "Acknowledge Incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('incidentVersion', String(pm.response.json().version));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"expectedVersion\":{{incidentVersion}}}" },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/acknowledge"
+          }
+        },
+        {
+          "name": "Invalid Lifecycle Transition Resolve->Acknowledge (Negative 400/409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"expectedVersion\":999}" },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/acknowledge"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. AI Investigations",
+      "item": [
+        {
+          "name": "Trigger Manual AI Investigation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Accepted 202', () => pm.response.to.have.status(202));",
+                  "pm.environment.set('jobId', pm.response.json().jobId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"investigationType\":\"ROOT_CAUSE_ANALYSIS\",\"reason\":\"Postman triage\"}" },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses"
+          }
+        },
+        {
+          "name": "List Analyses",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/incidents/{{incidentId}}/analyses"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Knowledge Base",
+      "item": [
+        {
+          "name": "Create Runbook Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"HikariPool Runbook\",\"documentType\":\"RUNBOOK\",\"category\":\"DATABASE\",\"content\":\"# Symptoms\\nSQLTransientConnectionException\\n# Remediation\\nInspect pg_stat_activity.\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/knowledge/documents"
+          }
+        },
+        {
+          "name": "Hybrid RAG Search",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"query\":\"HikariPool connection timeout\",\"strategy\":\"HYBRID\",\"topK\":5}" },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/knowledge/search"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Notifications",
+      "item": [
+        {
+          "name": "List User Notifications",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/notifications?projectId={{projectId}}"
+          }
+        },
+        {
+          "name": "Reject Private SSRF Webhook URL (Negative 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('SSRF blocked 400', () => pm.response.to.have.status(400));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"channelType\":\"WEBHOOK\",\"name\":\"Unsafe Metadata\",\"targetUrl\":\"http://169.254.169.254/latest/meta-data\",\"signingSecret\":\"test-secret-123456\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/notifications/integrations"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Dashboard",
+      "item": [
+        {
+          "name": "Get Operational Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/overview?range=24H"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Analytics",
+      "item": [
+        {
+          "name": "Get SRE Response Metrics (MTTD/MTTA/MTTM/MTTR)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/response-metrics?range=30D"
+          }
+        },
+        {
+          "name": "Get AI & RAG Effectiveness Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/projects/{{projectId}}/dashboard/ai-summary?range=30D"
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Health Checks",
+      "item": [
+        {
+          "name": "Readiness Probe (200 UP)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Readiness UP', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health/readiness" }
+        },
+        {
+          "name": "Liveness Probe (200 UP)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health/liveness" }
+        }
+      ]
+    }
+  ]
+}

@@ -141,9 +141,9 @@ public class IndexingExecutionService implements ExecuteIndexingUseCase {
     @Override
     public int recoverExpiredLeases() {
         Instant now = Instant.now(clock);
-        return Boolean.TRUE.equals(transactionTemplate.execute(status -> true))
-                ? repository.recoverExpiredLeases(now, now.plusSeconds(2), 50)
-                : 0;
+        Integer recovered = transactionTemplate.execute(status ->
+                repository.recoverExpiredLeases(now, now.plusSeconds(2), 50));
+        return recovered != null ? recovered : 0;
     }
 
     @Override

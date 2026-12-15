@@ -1,4 +1,7 @@
 spring:
+  kafka:
+    admin:
+      auto-create: ${MESSAGING_TOPICS_AUTO_CREATE:true}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/incidentiq}
     username: ${DB_USERNAME:incidentiq}
@@ -19,6 +22,8 @@ incidentiq:
       replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:1}
   reliability:
     redis-enabled: ${INCIDENTIQ_REDIS_ENABLED:false}
+  demo:
+    enabled: ${INCIDENTIQ_DEMO_ENABLED:true}
 
 logging:
   level:

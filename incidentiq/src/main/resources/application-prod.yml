@@ -3,10 +3,23 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:false}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
   jpa:
     hibernate:
       ddl-auto: validate
     show-sql: false
+
+server:
+  forward-headers-strategy: native
+  shutdown: graceful
 
 management:
   endpoint:
@@ -19,6 +32,12 @@ management:
       export:
         enabled: true
 
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
+
 incidentiq:
   security:
     jwt:
@@ -28,15 +47,27 @@ incidentiq:
     password:
       memory-kb: 65536
       iterations: 3
+    credential:
+      hmac-secret: ${SERVICE_CREDENTIAL_HMAC_SECRET}
+    cors:
+      allowed-origins:
+        - ${CORS_ALLOWED_ORIGIN}
   messaging:
     topics:
       auto-create: false
       partitions: ${MESSAGING_TOPICS_PARTITIONS:6}
-      replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:3}
+      replication-factor: ${MESSAGING_TOPICS_REPLICATION_FACTOR:1}
+  notification:
+    app-base-url: ${INCIDENTIQ_APP_BASE_URL}
+    webhook:
+      allow-private-targets: false
   reliability:
     redis-enabled: ${INCIDENTIQ_REDIS_ENABLED:true}
   observability:
     otel-enabled: ${INCIDENTIQ_OTEL_ENABLED:true}
+    metrics-allow-unauthenticated: ${INCIDENTIQ_METRICS_ALLOW_UNAUTHENTICATED:false}
+  demo:
+    enabled: ${INCIDENTIQ_DEMO_ENABLED:false}
 
 logging:
   level:

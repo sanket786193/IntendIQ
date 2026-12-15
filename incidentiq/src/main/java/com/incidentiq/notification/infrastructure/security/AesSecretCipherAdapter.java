@@ -11,7 +11,10 @@ import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,10 +31,27 @@ public class AesSecretCipherAdapter implements SecretCipherPort {
     private final SecretKey key;
     private final SecureRandom random = new SecureRandom();
 
+    public AesSecretCipherAdapter(String configuredSecret) {
+        this(configuredSecret, false);
+    }
+
+    @Autowired
     public AesSecretCipherAdapter(
-            @Value("${incidentiq.security.credential.hmac-secret:}") String configuredSecret
+            @Value("${incidentiq.security.credential.hmac-secret:}") String configuredSecret,
+            Environment environment
     ) {
-        String material = (configuredSecret != null && !configuredSecret.isBlank())
+        this(configuredSecret, environment != null && environment.acceptsProfiles(Profiles.of("prod")));
+    }
+
+    private AesSecretCipherAdapter(String configuredSecret, boolean productionProfile) {
+        boolean hasSecret = configuredSecret != null && !configuredSecret.isBlank();
+        if (productionProfile && (!hasSecret || configuredSecret.trim().length() < 32)) {
+            throw new IllegalStateException(
+                    "Production profile requires SERVICE_CREDENTIAL_HMAC_SECRET (incidentiq.security.credential.hmac-secret) "
+                            + "to be at least 32 characters; refusing to use development cipher fallback"
+            );
+        }
+        String material = hasSecret
                 ? configuredSecret
                 : "incidentiq-dev-notification-cipher-fallback";
         try {

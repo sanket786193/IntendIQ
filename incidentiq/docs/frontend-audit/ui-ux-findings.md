@@ -1,0 +1,9 @@
+# UI/UX Findings
+
+## Visual & Interaction Improvements Applied
+
+1. **Consistent Semantic Design Tokens**: Consolidated dark (`#0B0F17`, `#0F141F`, `#141B27`, `#1B2432`, `#263244`, `#4F8EF7`) and WCAG-contrast-tuned light tokens inside `src/index.css` and `tailwind.config.js`. Fixed invalid Tailwind opacity syntax on custom variable `placeholder:text-muted/70` by writing an explicit `.field::placeholder` CSS rule.
+2. **Non-Blocking Dialogs & Contextual Drawers**: Eliminated all browser `window.confirm()` calls (`Service.tsx`, `ServicesAndCredentialsPage.tsx`, `ServiceDetailPage.tsx`, `IncidentDetailPage.tsx`, `Investigation.tsx`, `Rules.tsx`, `KnowledgeBasePage.tsx`, `KnowledgeDocumentDetailPage.tsx`, `NotificationsPage.tsx`, `ProjectSettingsPage.tsx`, `ProjectsDirectoryPage.tsx`, `History.tsx`) in favor of `ConfirmDialog` (`<dialog>.showModal()`) and `EvidenceDrawer`.
+3. **Structured AI RCA Presentation**: Hypotheses render in structured `HypothesisCard` panels distinguishing `HIGH`/`MEDIUM`/`LOW` confidence badges, clickable evidence chips (`EvidenceDrawer`), contradicting evidence badges, historical RAG match chips, verification steps, missing evidence, and limitations—never chat bubbles or auto-executed commands.
+4. **Incident Investigation Continuity**: Consolidated metadata, assignment/severity controls, evidence attachment, relationship linking, merge dialog, structured AI hypotheses, responder comment edit/redact, resolution history, postmortem authoring, and chronological timeline into a single 3-column desktop (`xl:grid-cols-12`) workspace on `IncidentDetailPage`.
+5. **Accessible Charts**: Every dashboard and analytics Recharts visualization wraps inside `ChartContainer`, adding explicit unit labels and a keyboard-accessible `Data table` (`aria-expanded`) switch.

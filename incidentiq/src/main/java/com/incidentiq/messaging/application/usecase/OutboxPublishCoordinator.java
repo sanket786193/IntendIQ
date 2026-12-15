@@ -43,6 +43,7 @@ public class OutboxPublishCoordinator {
     private final String workerId;
     private final DoubleSupplier jitterSource;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public OutboxPublishCoordinator(
             OutboxRepositoryPort outboxRepository,
             EventPublisherPort eventPublisher,

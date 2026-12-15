@@ -56,6 +56,7 @@ public class SecurityConfig {
     @Order(1)
     public SecurityFilterChain ingestionSecurityFilterChain(
             HttpSecurity http,
+            CorsConfigurationSource corsConfigurationSource,
             ObjectProvider<VerifyServiceCredentialUseCase> verifyCredentialUseCaseProvider,
             ObjectProvider<ServiceCredentialAttemptLimiter> attemptLimiterProvider,
             CustomAuthenticationEntryPoint authenticationEntryPoint,
@@ -70,6 +71,7 @@ public class SecurityConfig {
         http
                 .securityMatcher("/api/v1/logs/ingest/**")
                 .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers
                         .contentTypeOptions(Customizer.withDefaults())
@@ -77,6 +79,7 @@ public class SecurityConfig {
                         .cacheControl(Customizer.withDefaults())
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/api/v1/logs/ingest/**").permitAll()
                         .anyRequest().hasRole("INGESTION_SERVICE")
                 )
                 .exceptionHandling(ex -> ex
@@ -108,7 +111,9 @@ public class SecurityConfig {
             CustomAccessDeniedHandler accessDeniedHandler,
             CorsConfigurationSource corsConfigurationSource,
             ObjectProvider<ApiRateLimitAndBackpressureFilter> apiRateLimitFilterProvider,
-            @Value("${incidentiq.observability.metrics-allow-unauthenticated:false}") boolean allowUnauthMetrics
+            @Value("${incidentiq.observability.metrics-allow-unauthenticated:false}") boolean allowUnauthMetrics,
+            @Value("${springdoc.api-docs.enabled:false}") boolean openApiDocsEnabled,
+            @Value("${incidentiq.demo.enabled:false}") boolean demoEnabled
     ) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -119,7 +124,11 @@ public class SecurityConfig {
                         .frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
                         .referrerPolicy(rp -> rp.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .cacheControl(Customizer.withDefaults())
-                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                openApiDocsEnabled
+                                        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+                                        : "default-src 'none'; frame-ancestors 'none'"
+                        ))
                 )
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.POST,
@@ -133,12 +142,23 @@ public class SecurityConfig {
                                     "/actuator/health/liveness",
                                     "/actuator/health/readiness"
                             ).permitAll();
+                    if (openApiDocsEnabled) {
+                        auth.requestMatchers(HttpMethod.GET,
+                                        "/v3/api-docs",
+                                        "/v3/api-docs/**",
+                                        "/swagger-ui/**",
+                                        "/swagger-ui.html"
+                                ).permitAll();
+                    }
                     if (allowUnauthMetrics) {
                         auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/actuator/metrics", "/actuator/metrics/**")
                                 .permitAll();
                     } else {
                         auth.requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/actuator/metrics", "/actuator/metrics/**")
                                 .hasRole("ADMIN");
+                    }
+                    if (demoEnabled) {
+                        auth.requestMatchers("/api/v1/demo/**").permitAll();
                     }
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
                             .requestMatchers("/api/v1/users/me/notification-preferences/**").authenticated()
@@ -197,7 +217,15 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(properties.getCors().getAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Correlation-Id", "Last-Event-ID", "Idempotency-Key"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "X-Correlation-Id",
+                "Last-Event-ID",
+                "Idempotency-Key",
+                "X-IncidentIQ-API-Key",
+                "X-IncidentIQ-Demo-Token"
+        ));
         configuration.setExposedHeaders(List.of(
                 "X-Correlation-Id", "Retry-After", "X-RateLimit-Remaining", "X-Backpressure-Level"));
         configuration.setAllowCredentials(false);

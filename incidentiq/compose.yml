@@ -170,7 +170,7 @@ services:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.5.7
     container_name: incidentiq-ollama
     profiles: ["ai"]
     volumes:

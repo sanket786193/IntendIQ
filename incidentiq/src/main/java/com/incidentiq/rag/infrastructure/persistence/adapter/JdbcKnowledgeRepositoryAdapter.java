@@ -698,10 +698,11 @@ public class JdbcKnowledgeRepositoryAdapter
             return List.of();
         }
         String trimmed = queryText.trim();
+        String escapedLike = escapeLike(trimmed.substring(0, Math.min(trimmed.length(), 120)));
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("projectId", projectId)
                 .addValue("queryText", trimmed)
-                .addValue("likeTerm", "%" + trimmed.substring(0, Math.min(trimmed.length(), 120)) + "%")
+                .addValue("likeTerm", "%" + escapedLike + "%")
                 .addValue("limit", Math.max(1, candidateLimit));
 
         StringBuilder filters = new StringBuilder();
@@ -714,7 +715,7 @@ public class JdbcKnowledgeRepositoryAdapter
                        c.section_heading, c.page_number, c.content, c.token_count,
                        GREATEST(
                            ts_rank_cd(c.search_vector, websearch_to_tsquery('english', :queryText)),
-                           CASE WHEN c.content ILIKE :likeTerm OR d.title ILIKE :likeTerm THEN 0.25 ELSE 0.0 END
+                           CASE WHEN c.content ILIKE :likeTerm ESCAPE '\\' OR d.title ILIKE :likeTerm ESCAPE '\\' THEN 0.25 ELSE 0.0 END
                        ) AS score
                 FROM knowledge_chunks c
                 JOIN knowledge_documents d ON d.id = c.document_id
@@ -725,8 +726,8 @@ public class JdbcKnowledgeRepositoryAdapter
                   AND d.active_version_id = c.document_version_id
                   AND (
                       c.search_vector @@ websearch_to_tsquery('english', :queryText)
-                      OR c.content ILIKE :likeTerm
-                      OR d.title ILIKE :likeTerm
+                      OR c.content ILIKE :likeTerm ESCAPE '\\'
+                      OR d.title ILIKE :likeTerm ESCAPE '\\'
                   )
                 """ + filters + """
                 ORDER BY score DESC, c.chunk_index ASC
@@ -921,6 +922,12 @@ public class JdbcKnowledgeRepositoryAdapter
             out[i] = Float.parseFloat(parts[i].trim());
         }
         return out;
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private static OffsetDateTime ts(Instant instant) {

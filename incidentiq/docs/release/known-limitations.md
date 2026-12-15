@@ -1,0 +1,8 @@
+# Known Limitations (`v1.0.0-rc1`)
+
+1. **Offline Host Docker Blockers**: Docker Desktop (`dockerDesktopLinuxEngine`), `psql`, and `k6` are unavailable in the local Windows environment, preventing live execution of the 12 Failsafe Testcontainers integration suites, live Compose deployment, live Playwright E2E browser execution (`frontend/e2e/incidentiq.spec.ts`), and `k6` performance benchmarks.
+2. **Real Product Screenshots Scope**: Three genuine application screenshots (`overview.png`, `incident.png`, `mobile-logs.png`) are included in `docs/assets/screenshots/` and `frontend/public/screenshots/`. Additional screens await a live Compose run to capture cleanly.
+3. **Stateless Short-Lived JWT Revocation Window**: Disabled accounts are blocked immediately on login, password change, and refresh token rotation; existing short-lived access tokens (`15m`) expire naturally.
+4. **Live AI Provider Verification**: Real OpenAI (`gpt-4o-mini`) and Ollama (`llama3.2`) runtime accuracy and billing remain unverified without external keys/runtime; offline evaluation relies on deterministic `@Profile("test")` adapters and deterministic `/demo` simulation outputs (explicitly labeled).
+5. **Single-Host Compose Scope**: `compose.prod.yml` targets reproducible single-host Docker Compose deployment rather than multi-node Kubernetes HA.
+6. **Frontend Dependency Advisories**: `npm audit` findings recorded in [npm-audit-report.json](file:///c:/Second-Project/incidentiq/incidentiq/docs/security/npm-audit-report.json) (`zod < 4.6.6` and dev-only `tinypool`) remain deferred to avoid breaking major-version dependency upgrades at release freeze.
