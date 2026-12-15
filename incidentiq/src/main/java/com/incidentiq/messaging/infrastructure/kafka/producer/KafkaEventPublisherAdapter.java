@@ -9,7 +9,7 @@ import io.micrometer.tracing.TraceContext;
 import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Set;
+import com.incidentiq.messaging.application.port.out.MessagingConfigPort;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -35,14 +35,17 @@ public class KafkaEventPublisherAdapter implements EventPublisherPort {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final MessagingProperties properties;
+    private final MessagingConfigPort config;
     private Tracer tracer;
 
     public KafkaEventPublisherAdapter(
             KafkaTemplate<String, String> kafkaTemplate,
-            MessagingProperties properties
+            MessagingProperties properties,
+            MessagingConfigPort config
     ) {
         this.kafkaTemplate = kafkaTemplate;
         this.properties = properties;
+        this.config = config;
     }
 
     @Autowired(required = false)
@@ -62,12 +65,7 @@ public class KafkaEventPublisherAdapter implements EventPublisherPort {
             int replayCount,
             String payloadJson
     ) {
-        Set<String> allowedTopics = Set.of(
-                properties.getTopics().getLogsIngested(),
-                properties.getTopics().getLogsDeadLetter(),
-                properties.getTopics().getIncidentsDetected()
-        );
-        if (!allowedTopics.contains(topic)) {
+        if (!config.allowedTopics().contains(topic)) {
             throw new NonRetryableEventException("DISALLOWED_TOPIC", "Topic is not in allowlist: " + topic);
         }
 

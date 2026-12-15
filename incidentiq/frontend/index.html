@@ -3,18 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <script>
-      try {
-        var saved = localStorage.getItem('color-scheme');
-        if (saved === 'light' || saved === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').content = saved;
-        }
-      } catch (e) {}
-    </script>
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="IncidentIQ — Open-source AI-powered production incident management platform built with Java 21, Spring Boot, Apache Kafka, PostgreSQL pgvector, Redis, Spring AI, and React."
+    />
+    <meta name="robots" content="index,follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="IncidentIQ — Detect. Investigate. Resolve." />
+    <meta
+      property="og:description"
+      content="AI-powered incident management built for modern engineering teams with structured log ingestion, Kafka processing, sliding-window detection, and pgvector RAG."
+    />
+    <meta property="og:image" content="/og-preview.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="IncidentIQ — AI Production Incident Management" />
+    <meta
+      name="twitter:description"
+      content="Hexagonal Modular Monolith SRE workspace with Kafka outbox ingestion, AI RCA validation, and pgvector hybrid retrieval."
+    />
+    <meta name="twitter:image" content="/og-preview.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>IncidentIQ — AI Production Incident Management</title>
   </head>
-  <body class="bg-canvas text-fg antialiased selection:bg-blue-500/30">
+  <body class="bg-canvas text-fg antialiased selection:bg-fg/20 selection:text-fg">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

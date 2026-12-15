@@ -30,6 +30,8 @@ dist/
 playwright-report/
 test-results/
 coverage/
+.demo-state.json
+backups/
 
 # Logs
 *.log

@@ -21,6 +21,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Centralized REST exception handler returning RFC 9457 Problem Details
@@ -89,6 +90,20 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.badRequest().body(problem);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetail> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        HttpStatus payloadTooLarge = HttpStatus.valueOf(413);
+        ProblemDetail problem = ProblemDetailFactory.create(
+                payloadTooLarge,
+                "Uploaded payload exceeds maximum allowed size",
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(payloadTooLarge).body(problem);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

@@ -31,7 +31,7 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white"
+              className="primary"
             >
               Try again
             </button>

@@ -1,91 +1,136 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { KeyRound, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useProject } from '@/context/ProjectContext';
 import { serviceApi } from '@/lib/endpoints';
-import { Card, StatusBadge, formatDateTime } from '@/components/ui/Badges';
-import { EmptyPanel, ErrorPanel, LoadingPanel } from '@/components/ui/DataState';
 import { ApiError } from '@/lib/apiClient';
+import { Card, StatusBadge, formatDateTime } from '@/components/ui/Badges';
+import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader } from '@/components/ui/DataState';
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
+import { CopyButton } from '@/shared/components/CodeBlock';
+import { Service } from '@/features/Service';
+import { buildProjectPath, useResolvedProjectId } from '@/shared/hooks/useProjectPath';
 
 export function ServicesAndCredentialsPage() {
-  const { activeProjectId, activeProject } = useProject();
+  const { activeProject } = useProject();
+  const projectId = useResolvedProjectId();
   const queryClient = useQueryClient();
-  const canManage = activeProject?.currentUserRole === 'OWNER' || activeProject?.currentUserRole === 'MAINTAINER';
+  const canManage =
+    activeProject?.currentUserRole === 'OWNER' || activeProject?.currentUserRole === 'MAINTAINER';
 
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [svcName, setSvcName] = useState('');
   const [svcEnv, setSvcEnv] = useState<'PRODUCTION' | 'STAGING' | 'DEVELOPMENT'>('PRODUCTION');
+  const [techStack, setTechStack] = useState('');
   const [credName, setCredName] = useState('log-shipper');
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmRotateId, setConfirmRotateId] = useState<string | null>(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedServiceId(null);
+    setIssuedKey(null);
+    setError(null);
+  }, [projectId]);
 
   const servicesQuery = useQuery({
-    queryKey: ['services', activeProjectId],
-    queryFn: () => serviceApi.list(activeProjectId!),
-    enabled: Boolean(activeProjectId),
+    queryKey: ['services', projectId],
+    queryFn: () => serviceApi.list(projectId!),
+    enabled: Boolean(projectId),
   });
 
   const activeServiceId = selectedServiceId ?? servicesQuery.data?.content[0]?.id ?? null;
 
   const credsQuery = useQuery({
-    queryKey: ['services', activeProjectId, activeServiceId, 'credentials'],
-    queryFn: () => serviceApi.listCredentials(activeProjectId!, activeServiceId!),
-    enabled: Boolean(activeProjectId && activeServiceId),
+    queryKey: ['services', projectId, activeServiceId, 'credentials'],
+    queryFn: () => serviceApi.listCredentials(projectId!, activeServiceId!),
+    enabled: canManage && Boolean(projectId && activeServiceId),
   });
 
   const createServiceMut = useMutation({
     mutationFn: () =>
-      serviceApi.register(activeProjectId!, {
-        name: svcName,
+      serviceApi.register(projectId!, {
+        name: svcName.trim(),
         environment: svcEnv,
-        technologyStack: 'Java 21 / Spring Boot',
-        serviceVersion: '1.0.0',
+        technologyStack: techStack.trim() || undefined,
       }),
     onSuccess: (created) => {
+      setIssuedKey(null);
       setSvcName('');
+      setTechStack('');
       setError(null);
       setSelectedServiceId(created.id);
-      void queryClient.invalidateQueries({ queryKey: ['services', activeProjectId] });
+      void queryClient.invalidateQueries({ queryKey: ['services', projectId] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Service registration failed'),
   });
 
   const createCredMut = useMutation({
-    mutationFn: () => serviceApi.createCredential(activeProjectId!, activeServiceId!, { name: credName, expiresInDays: 90 }),
+    gcTime: 0,
+    mutationFn: (rotateId?: string) =>
+      rotateId
+        ? serviceApi.rotateCredential(projectId!, activeServiceId!, rotateId, 90)
+        : serviceApi.createCredential(projectId!, activeServiceId!, {
+            name: credName.trim() || 'log-shipper',
+            expiresInDays: 90,
+          }),
     onSuccess: (created) => {
+      setConfirmRotateId(null);
       setIssuedKey(created.apiKey ?? null);
       setError(null);
-      void queryClient.invalidateQueries({ queryKey: ['services', activeProjectId, activeServiceId, 'credentials'] });
+      void queryClient.invalidateQueries({
+        queryKey: ['services', projectId, activeServiceId, 'credentials'],
+      });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to issue API key'),
+    onError: (err) => {
+      setConfirmRotateId(null);
+      setError(err instanceof ApiError ? err.message : 'Failed to issue API key');
+    },
   });
 
   const revokeCredMut = useMutation({
-    mutationFn: (credId: string) => serviceApi.revokeCredential(activeProjectId!, activeServiceId!, credId),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: ['services', activeProjectId, activeServiceId, 'credentials'] }),
+    mutationFn: (credId: string) => serviceApi.revokeCredential(projectId!, activeServiceId!, credId),
+    onSuccess: () => {
+      setConfirmRevokeId(null);
+      setIssuedKey(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['services', projectId, activeServiceId, 'credentials'],
+      });
+    },
+    onError: (err) => {
+      setConfirmRevokeId(null);
+      setError(err instanceof ApiError ? err.message : 'Failed to revoke key');
+    },
   });
 
-  if (!activeProjectId) return <EmptyPanel title="No project selected" description="Select a project first." />;
+  if (!projectId) {
+    return <EmptyPanel title="No project selected" description="Select a project first." />;
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">Services & Ingestion Credentials</h1>
-        <p className="text-xs text-muted">Register monitored microservices and manage HMAC-hashed X-IncidentIQ-API-Key shippers</p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Services & Ingestion Credentials"
+        subtitle="Register monitored microservices and issue HMAC-hashed X-IncidentIQ-API-Key log shippers"
+      />
 
       {error && <ErrorPanel message={error} />}
 
       {issuedKey && (
         <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-emerald-300 flex items-center gap-1.5">
-              <KeyRound className="h-4 w-4" /> New Ingestion API Key (shown once)
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+              New Ingestion API Key (shown once — never stored in browser storage)
             </span>
-            <button type="button" onClick={() => setIssuedKey(null)} className="text-muted hover:text-fg">
-              Dismiss
-            </button>
+            <div className="flex items-center gap-2">
+              <CopyButton text={issuedKey} label="Copy key" />
+              <button type="button" onClick={() => setIssuedKey(null)} className="secondary">
+                Dismiss
+              </button>
+            </div>
           </div>
           <code className="block break-all rounded bg-canvas p-2.5 font-mono text-emerald-300 border border-border">
             {issuedKey}
@@ -101,7 +146,7 @@ export function ServicesAndCredentialsPage() {
               e.preventDefault();
               createServiceMut.mutate();
             }}
-            className="flex flex-col sm:flex-row gap-3"
+            className="grid grid-cols-1 sm:grid-cols-4 gap-3"
           >
             <input
               required
@@ -109,25 +154,30 @@ export function ServicesAndCredentialsPage() {
               value={svcName}
               onChange={(e) => setSvcName(e.target.value)}
               placeholder="e.g., billing-worker"
-              className="flex-1 rounded border border-border bg-canvas px-3 py-1.5 text-sm"
+              className="field sm:col-span-2"
             />
             <select
               aria-label="Service environment"
               value={svcEnv}
               onChange={(e) => setSvcEnv(e.target.value as 'PRODUCTION' | 'STAGING' | 'DEVELOPMENT')}
-              className="rounded border border-border bg-canvas px-3 py-1.5 text-sm"
+              className="field"
             >
               <option value="PRODUCTION">PRODUCTION</option>
               <option value="STAGING">STAGING</option>
               <option value="DEVELOPMENT">DEVELOPMENT</option>
             </select>
-            <button
-              type="submit"
-              disabled={createServiceMut.isPending}
-              className="inline-flex items-center gap-1.5 rounded bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              <Plus className="h-3.5 w-3.5" /> Register
-            </button>
+            <div className="flex gap-2">
+              <input
+                aria-label="Technology stack"
+                value={techStack}
+                onChange={(e) => setTechStack(e.target.value)}
+                placeholder="Java 21 / Spring"
+                className="field flex-1"
+              />
+              <button type="submit" disabled={createServiceMut.isPending} className="primary">
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Register
+              </button>
+            </div>
           </form>
         </Card>
       )}
@@ -138,41 +188,59 @@ export function ServicesAndCredentialsPage() {
           {servicesQuery.isLoading ? (
             <LoadingPanel label="Loading services..." />
           ) : (servicesQuery.data?.content ?? []).length === 0 ? (
-            <EmptyPanel title="No services registered" description="Register a service above to issue log API keys." />
+            <EmptyPanel
+              title="No services registered"
+              description="Register a service above to issue log ingestion API keys."
+            />
           ) : (
             <div className="space-y-2">
               {servicesQuery.data!.content.map((s) => (
-                <button
+                <div
                   key={s.id}
-                  type="button"
-                  onClick={() => setSelectedServiceId(s.id)}
-                  className={`w-full text-left rounded-md border p-3 transition-colors ${
+                  className={`rounded-md border p-3 transition-colors duration-150 ${
                     s.id === activeServiceId
-                      ? 'border-blue-500/60 bg-blue-500/10'
-                      : 'border-border bg-canvas hover:bg-elevated/40'
+                      ? 'border-border-strong bg-accent'
+                      : 'border-border bg-canvas hover:bg-elevated/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sm">{s.name}</span>
-                    <StatusBadge status={s.status} />
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={createCredMut.isPending}
+                      onClick={() => {
+                        setIssuedKey(null);
+                        setSelectedServiceId(s.id);
+                      }}
+                      className="font-semibold text-sm text-left hover:underline"
+                    >
+                      {s.name}
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={s.status} />
+                      <Link to={buildProjectPath(projectId, `services/${s.id}`)} className="text-xs text-fg underline-offset-2 hover:underline">
+                        Details
+                      </Link>
+                    </div>
                   </div>
                   <p className="text-xs text-muted mt-1">
                     {s.environment} &bull; {s.technologyStack ?? 'Service'}
                   </p>
-                </button>
+                </div>
               ))}
             </div>
           )}
         </Card>
 
         <Card>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold">Service API Credentials</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-semibold">
+              {canManage ? 'Service Details & API Credentials' : 'Service Details'}
+            </h2>
             {canManage && activeServiceId && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  createCredMut.mutate();
+                  createCredMut.mutate(undefined);
                 }}
                 className="flex gap-2"
               >
@@ -180,46 +248,72 @@ export function ServicesAndCredentialsPage() {
                   aria-label="Credential label"
                   value={credName}
                   onChange={(e) => setCredName(e.target.value)}
-                  className="w-32 rounded border border-border bg-canvas px-2 py-1 text-xs"
+                  className="field w-32 text-xs py-1"
                 />
-                <button
-                  type="submit"
-                  className="rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1 text-xs font-semibold text-white"
-                >
+                <button type="submit" disabled={createCredMut.isPending} className="primary">
                   Generate Key
                 </button>
               </form>
             )}
           </div>
 
-          {!activeServiceId ? (
-            <EmptyPanel title="Select a service" description="Choose a service on the left to inspect its API keys." />
+          {servicesQuery.data?.content
+            .filter((s) => s.id === activeServiceId)
+            .map((s) => (
+              <Service key={s.id} s={s} manage={canManage} secret={issuedKey || undefined} />
+            ))}
+
+          {!canManage ? null : credsQuery.error ? (
+            <ErrorPanel message={(credsQuery.error as Error).message} />
+          ) : !activeServiceId ? (
+            <EmptyPanel
+              title="Select a service"
+              description="Choose a service on the left to inspect its API keys."
+            />
           ) : credsQuery.isLoading ? (
             <LoadingPanel label="Loading credentials..." />
           ) : (credsQuery.data ?? []).length === 0 ? (
-            <EmptyPanel title="No API keys yet" description="Generate a key to stream telemetry via /api/v1/logs/ingest." />
+            <EmptyPanel
+              title="No API keys yet"
+              description="Generate a key to stream telemetry via /api/v1/logs/ingest."
+            />
           ) : (
             <div className="space-y-2">
               {credsQuery.data!.map((c) => (
-                <div key={c.id} className="flex items-center justify-between rounded border border-border bg-canvas p-3 text-xs">
+                <div
+                  key={c.credentialId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-canvas p-3 text-xs"
+                >
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">{c.name}</span>
                       <StatusBadge status={c.status} />
                     </div>
                     <p className="font-mono text-[11px] text-muted mt-1">
-                      Prefix: {c.keyPrefix}*** &bull; Expires: {formatDateTime(c.expiresAt)}
+                      Key: {c.maskedKey} &bull; Expires: {formatDateTime(c.expiresAt)}
                     </p>
                   </div>
                   {canManage && c.status === 'ACTIVE' && (
-                    <button
-                      type="button"
-                      onClick={() => revokeCredMut.mutate(c.id)}
-                      aria-label={`Revoke ${c.name}`}
-                      className="rounded border border-red-500/40 p-1.5 text-red-400 hover:bg-red-500/15"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={createCredMut.isPending}
+                        onClick={() => setConfirmRotateId(c.credentialId)}
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>Rotate</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={revokeCredMut.isPending}
+                        onClick={() => setConfirmRevokeId(c.credentialId)}
+                        aria-label={`Revoke ${c.name}`}
+                        className="rounded border border-red-500/40 p-1.5 text-red-400 hover:bg-red-500/15"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
@@ -227,6 +321,27 @@ export function ServicesAndCredentialsPage() {
           )}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmRotateId !== null}
+        title="Rotate Service API Key?"
+        description="Rotating generates a replacement key and revokes the previous secret immediately. Update your log shippers as soon as you copy the new secret."
+        confirmLabel="Rotate Key"
+        variant="primary"
+        pending={createCredMut.isPending}
+        onConfirm={() => confirmRotateId && createCredMut.mutate(confirmRotateId)}
+        onCancel={() => setConfirmRotateId(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmRevokeId !== null}
+        title="Revoke Service API Key?"
+        description="Revoking disables log ingestion for any application still using this API key."
+        confirmLabel="Revoke Key"
+        pending={revokeCredMut.isPending}
+        onConfirm={() => confirmRevokeId && revokeCredMut.mutate(confirmRevokeId)}
+        onCancel={() => setConfirmRevokeId(null)}
+      />
     </div>
   );
 }

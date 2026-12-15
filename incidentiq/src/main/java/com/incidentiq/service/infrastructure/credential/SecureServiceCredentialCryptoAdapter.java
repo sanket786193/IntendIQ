@@ -14,6 +14,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,7 +39,24 @@ public class SecureServiceCredentialCryptoAdapter implements ServiceCredentialCr
     private final ServiceCredentialProperties credentialProperties;
 
     public SecureServiceCredentialCryptoAdapter(ServiceCredentialProperties credentialProperties) {
+        this(credentialProperties, null);
+    }
+
+    @Autowired
+    public SecureServiceCredentialCryptoAdapter(
+            ServiceCredentialProperties credentialProperties,
+            Environment environment
+    ) {
         this.credentialProperties = credentialProperties;
+        if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+            String hmacSecret = credentialProperties.getHmacSecret();
+            if (hmacSecret == null || hmacSecret.isBlank() || hmacSecret.trim().length() < 32) {
+                throw new IllegalStateException(
+                        "Production profile requires SERVICE_CREDENTIAL_HMAC_SECRET (incidentiq.security.credential.hmac-secret) "
+                                + "to be at least 32 characters"
+                );
+            }
+        }
     }
 
     @Override

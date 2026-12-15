@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
  * Never holds database locks during provider invocation.
  */
 @Component
-public class ProviderResilienceGuard {
+public class ProviderResilienceGuard implements DisposableBean {
 
     private final AnalysisConfigPort config;
     private final Clock clock;
@@ -185,6 +186,15 @@ public class ProviderResilienceGuard {
 
     public String circuitStateOf(LlmProvider provider) {
         return circuitBreakerPort.currentState(breakerName(provider)).name();
+    }
+
+    public boolean isExecutorShutdown() {
+        return callExecutor.isShutdown();
+    }
+
+    @Override
+    public void destroy() {
+        callExecutor.shutdownNow();
     }
 
     private static final class EmptyObjectProvider<T> implements org.springframework.beans.factory.ObjectProvider<T> {

@@ -4,20 +4,27 @@ import { Link } from 'react-router-dom';
 import { Bell, CheckCheck, RefreshCw, ShieldAlert, Trash2, Webhook } from 'lucide-react';
 import { useProject } from '@/context/ProjectContext';
 import { notificationApi } from '@/lib/endpoints';
-import { Card, SeverityBadge, StatusBadge, formatDateTime } from '@/components/ui/Badges';
-import { EmptyPanel, ErrorPanel, LoadingPanel } from '@/components/ui/DataState';
 import { ApiError } from '@/lib/apiClient';
+import { Card, SeverityBadge, StatusBadge, formatDateTime } from '@/components/ui/Badges';
+import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader } from '@/components/ui/DataState';
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
+import { JsonViewer } from '@/shared/components/JsonViewer';
+import { buildProjectPath, useResolvedProjectId } from '@/shared/hooks/useProjectPath';
 
-export function NotificationsPage() {
-  const { activeProjectId, activeProject } = useProject();
+export function NotificationsPage({ integrations = false }: { integrations?: boolean }) {
+  const { activeProject } = useProject();
+  const projectId = useResolvedProjectId();
   const queryClient = useQueryClient();
-  const isMaintainer = activeProject?.currentUserRole === 'OWNER' || activeProject?.currentUserRole === 'MAINTAINER';
+  const isMaintainer =
+    activeProject?.currentUserRole === 'OWNER' || activeProject?.currentUserRole === 'MAINTAINER';
 
-  const [tab, setTab] = useState<'inbox' | 'preferences' | 'integrations'>('inbox');
+  const [category, setCategory] = useState('');
+  const [tab, setTab] = useState<'inbox' | 'preferences' | 'integrations'>(
+    integrations ? 'integrations' : 'inbox',
+  );
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNREAD'>('ALL');
   const [error, setError] = useState<string | null>(null);
 
-  // Preferences form state
   const [channels, setChannels] = useState<Array<'IN_APP' | 'EMAIL'>>(['IN_APP', 'EMAIL']);
   const [minSeverity, setMinSeverity] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('LOW');
   const [quietEnabled, setQuietEnabled] = useState(false);
@@ -26,25 +33,35 @@ export function NotificationsPage() {
   const [timezoneId, setTimezoneId] = useState('UTC');
   const [criticalBypass, setCriticalBypass] = useState(true);
 
-  // Integration form state
   const [intChannel, setIntChannel] = useState<'WEBHOOK' | 'SLACK'>('WEBHOOK');
   const [intName, setIntName] = useState('');
   const [intUrl, setIntUrl] = useState('');
   const [intSecret, setIntSecret] = useState('');
 
+  const [toggleTarget, setToggleTarget] = useState<{ id: string; enabled: boolean; version: number } | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string | null>(null);
+
   const inboxQuery = useQuery({
-    queryKey: ['notifications', 'inbox', activeProjectId, statusFilter],
-    queryFn: () => notificationApi.listInbox(undefined, statusFilter === 'UNREAD' ? 'UNREAD' : undefined),
+    refetchInterval: tab === 'inbox' ? 15000 : false,
+    queryKey: ['notifications', 'inbox', projectId, statusFilter],
+    queryFn: () =>
+      notificationApi.listInbox(
+        projectId ?? undefined,
+        statusFilter === 'UNREAD' ? 'UNREAD' : undefined,
+      ),
   });
 
   const prefQuery = useQuery({
-    queryKey: ['notifications', 'prefs', activeProjectId],
-    queryFn: () => notificationApi.getPreferences(activeProjectId ?? undefined),
+    queryKey: ['notifications', 'prefs', projectId],
+    queryFn: () => notificationApi.getPreferences(projectId ?? undefined),
   });
 
   useEffect(() => {
     if (prefQuery.data) {
-      const ch = prefQuery.data.enabledChannels.filter((c): c is 'IN_APP' | 'EMAIL' => c === 'IN_APP' || c === 'EMAIL');
+      const ch = prefQuery.data.enabledChannels.filter(
+        (c): c is 'IN_APP' | 'EMAIL' => c === 'IN_APP' || c === 'EMAIL',
+      );
       setChannels(ch.length ? ch : ['IN_APP']);
       setMinSeverity(prefQuery.data.minimumSeverity);
       setQuietEnabled(prefQuery.data.quietHoursEnabled);
@@ -56,30 +73,38 @@ export function NotificationsPage() {
   }, [prefQuery.data]);
 
   const integrationsQuery = useQuery({
-    queryKey: ['notifications', 'integrations', activeProjectId],
-    queryFn: () => notificationApi.listIntegrations(activeProjectId!),
-    enabled: Boolean(activeProjectId && isMaintainer && tab === 'integrations'),
+    queryKey: ['notifications', 'integrations', projectId],
+    queryFn: () => notificationApi.listIntegrations(projectId!),
+    enabled: Boolean(projectId && isMaintainer && tab === 'integrations'),
   });
 
   const deliveriesQuery = useQuery({
-    queryKey: ['notifications', 'deliveries', activeProjectId],
-    queryFn: () => notificationApi.listDeliveries(activeProjectId!),
-    enabled: Boolean(activeProjectId && isMaintainer && tab === 'integrations'),
+    queryKey: ['notifications', 'deliveries', projectId],
+    queryFn: () => notificationApi.listDeliveries(projectId!),
+    enabled: Boolean(projectId && isMaintainer && tab === 'integrations'),
+  });
+
+  const deliveryDetailQuery = useQuery({
+    queryKey: ['notifications', 'delivery-detail', projectId, selectedDeliveryId],
+    queryFn: () => notificationApi.getDeliveryDetails(projectId!, selectedDeliveryId!),
+    enabled: Boolean(projectId && selectedDeliveryId),
   });
 
   const markReadMut = useMutation({
     mutationFn: (id: string) => notificationApi.markRead(id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to mark read'),
   });
 
   const markAllReadMut = useMutation({
-    mutationFn: () => notificationApi.markAllRead(),
+    mutationFn: () => notificationApi.markAllRead(projectId ?? undefined),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to mark all read'),
   });
 
   const savePrefMut = useMutation({
     mutationFn: () =>
-      notificationApi.updatePreferences(activeProjectId ?? undefined, {
+      notificationApi.updatePreferences(projectId ?? undefined, {
         enabledChannels: channels,
         subscribedEventTypes: prefQuery.data?.subscribedEventTypes,
         minimumSeverity: minSeverity,
@@ -98,10 +123,10 @@ export function NotificationsPage() {
 
   const createIntMut = useMutation({
     mutationFn: () =>
-      notificationApi.createIntegration(activeProjectId!, {
+      notificationApi.createIntegration(projectId!, {
         channelType: intChannel,
-        name: intName,
-        targetUrl: intUrl,
+        name: intName.trim(),
+        targetUrl: intUrl.trim(),
         signingSecret: intChannel === 'WEBHOOK' ? intSecret : undefined,
         subscribedEventTypes: ['INCIDENT_CREATED', 'INCIDENT_RESOLVED', 'ANALYSIS_COMPLETED'],
         minimumSeverity: 'HIGH',
@@ -112,70 +137,108 @@ export function NotificationsPage() {
       setIntUrl('');
       setIntSecret('');
       setError(null);
-      void queryClient.invalidateQueries({ queryKey: ['notifications', 'integrations', activeProjectId] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'integrations', projectId] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Integration rejected'),
   });
 
+  const toggleIntMut = useMutation({
+    mutationFn: (target: { id: string; enabled: boolean; version: number }) =>
+      notificationApi.updateIntegration(projectId!, target.id, {
+        enabled: target.enabled,
+        expectedVersion: target.version,
+      }),
+    onSuccess: () => {
+      setToggleTarget(null);
+      setError(null);
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'integrations', projectId] });
+    },
+    onError: (err) => {
+      setToggleTarget(null);
+      setError(err instanceof ApiError ? err.message : 'Failed to update integration');
+    },
+  });
+
   const deleteIntMut = useMutation({
-    mutationFn: (id: string) => notificationApi.deleteIntegration(activeProjectId!, id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications', 'integrations', activeProjectId] }),
+    mutationFn: (id: string) => notificationApi.deleteIntegration(projectId!, id),
+    onSuccess: () => {
+      setDeleteTargetId(null);
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'integrations', projectId] });
+    },
+    onError: (err) => {
+      setDeleteTargetId(null);
+      setError(err instanceof ApiError ? err.message : 'Delete failed');
+    },
   });
 
   const retryDeliveryMut = useMutation({
-    mutationFn: (id: string) => notificationApi.retryDelivery(activeProjectId!, id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications', 'deliveries', activeProjectId] }),
+    mutationFn: (id: string) => notificationApi.retryDelivery(projectId!, id),
+    onSuccess: () => {
+      setError(null);
+      void queryClient.invalidateQueries({ queryKey: ['notifications', 'deliveries', projectId] });
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'Delivery retry failed'),
   });
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Notification Center & Alert Channels</h1>
-          <p className="text-xs text-muted">In-app inbox, quiet hours, HMAC-SHA-256 webhooks, Slack & delivery audit trail</p>
-        </div>
-
-        <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setTab('inbox')}
-            className={`rounded px-3 py-1.5 font-medium ${tab === 'inbox' ? 'bg-blue-600 text-white' : 'text-muted'}`}
-          >
-            Inbox
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('preferences')}
-            className={`rounded px-3 py-1.5 font-medium ${tab === 'preferences' ? 'bg-blue-600 text-white' : 'text-muted'}`}
-          >
-            Preferences & Quiet Hours
-          </button>
-          {isMaintainer && (
+      <PageHeader
+        title={integrations ? 'Webhook & Slack Integrations' : 'Notification Center & Alert Channels'}
+        subtitle="In-app inbox, quiet hours, HMAC-SHA-256 webhooks, Slack & delivery audit trail"
+        actions={
+          <div className="flex gap-1 rounded-lg border border-border bg-surface p-1 text-xs">
             <button
               type="button"
-              onClick={() => setTab('integrations')}
-              className={`rounded px-3 py-1.5 font-medium ${tab === 'integrations' ? 'bg-blue-600 text-white' : 'text-muted'}`}
+              onClick={() => setTab('inbox')}
+              className={`rounded px-3 py-1.5 font-medium transition-colors duration-150 ${tab === 'inbox' ? 'bg-primary text-primary-fg' : 'text-muted hover:text-fg'}`}
             >
-              Webhooks & Deliveries
+              Inbox
             </button>
-          )}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setTab('preferences')}
+              className={`rounded px-3 py-1.5 font-medium transition-colors duration-150 ${tab === 'preferences' ? 'bg-primary text-primary-fg' : 'text-muted hover:text-fg'}`}
+            >
+              Preferences & Quiet Hours
+            </button>
+            {isMaintainer && (
+              <button
+                type="button"
+                onClick={() => setTab('integrations')}
+                className={`rounded px-3 py-1.5 font-medium transition-colors duration-150 ${tab === 'integrations' ? 'bg-primary text-primary-fg' : 'text-muted hover:text-fg'}`}
+              >
+                Webhooks & Deliveries
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {error && <ErrorPanel message={error} />}
 
       {tab === 'inbox' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="toolbar">
+              <select
+                className="field w-auto text-xs"
+                aria-label="Category on this page"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {Array.from(new Set(inboxQuery.data?.content.map((n) => n.eventType))).map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
               {(['ALL', 'UNREAD'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setStatusFilter(f)}
-                  className={`rounded border px-3 py-1 text-xs ${
-                    statusFilter === f ? 'border-blue-500 bg-blue-500/15 text-blue-300' : 'border-border text-muted'
-                  }`}
+                  className={statusFilter === f ? 'primary' : 'secondary'}
                 >
                   {f}
                 </button>
@@ -183,56 +246,62 @@ export function NotificationsPage() {
             </div>
             <button
               type="button"
+              disabled={markAllReadMut.isPending}
               onClick={() => markAllReadMut.mutate()}
-              className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-3 py-1 text-xs hover:bg-elevated"
+              className="secondary"
             >
-              <CheckCheck className="h-3.5 w-3.5 text-emerald-400" /> Mark All Read
+              <CheckCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>Mark All Read</span>
             </button>
           </div>
 
-          {inboxQuery.isLoading ? (
+          {inboxQuery.error ? (
+            <ErrorPanel message={(inboxQuery.error as Error).message} />
+          ) : inboxQuery.isLoading ? (
             <LoadingPanel label="Loading notifications..." />
           ) : (inboxQuery.data?.content ?? []).length === 0 ? (
             <EmptyPanel title="Inbox clear" description="No notifications match your current filter." />
           ) : (
             <div className="space-y-2">
-              {inboxQuery.data!.content.map((n) => (
-                <Card
-                  key={n.id}
-                  className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                    n.readStatus === 'UNREAD' ? 'border-blue-500/40' : 'opacity-80'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Bell className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                      <SeverityBadge severity={n.severity} />
-                      <span className="font-mono text-[11px] text-muted">{n.eventType}</span>
-                      <StatusBadge status={n.readStatus} />
+              {inboxQuery.data!.content
+                .filter((n) => !category || n.eventType === category)
+                .map((n) => (
+                  <Card
+                    key={n.id}
+                    className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                      n.readStatus === 'UNREAD' ? 'border-border-strong' : 'opacity-85'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Bell className="h-3.5 w-3.5 text-fg" aria-hidden="true" />
+                        <SeverityBadge severity={n.severity} />
+                        <span className="font-mono text-[11px] text-muted">{n.eventType}</span>
+                        <StatusBadge status={n.readStatus} />
+                      </div>
+                      <p className="text-sm font-semibold">{n.title}</p>
+                      <p className="text-xs text-muted">{n.summary}</p>
+                      <p className="text-[11px] text-muted tabular-nums">{formatDateTime(n.createdAt)}</p>
                     </div>
-                    <p className="text-sm font-semibold">{n.title}</p>
-                    <p className="text-xs text-muted">{n.summary}</p>
-                    <p className="text-[11px] text-muted">{formatDateTime(n.createdAt)}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                      to={n.incidentId ? `/incidents/${n.incidentId}` : '/knowledge'}
-                      className="rounded border border-border px-2.5 py-1 text-xs hover:bg-elevated"
-                    >
-                      Inspect
-                    </Link>
-                    {n.readStatus === 'UNREAD' && (
-                      <button
-                        type="button"
-                        onClick={() => markReadMut.mutate(n.id)}
-                        className="rounded bg-blue-600 hover:bg-blue-500 px-2.5 py-1 text-xs font-semibold text-white"
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link
+                        to={
+                          n.incidentId
+                            ? buildProjectPath(n.projectId || projectId, `incidents/${n.incidentId}`)
+                            : buildProjectPath(n.projectId || projectId, 'knowledge')
+                        }
+                        className="secondary"
                       >
-                        Mark Read
-                      </button>
-                    )}
-                  </div>
-                </Card>
-              ))}
+                        Inspect
+                      </Link>
+                      {n.readStatus === 'UNREAD' && (
+                        <button type="button" onClick={() => markReadMut.mutate(n.id)} className="primary">
+                          Mark Read
+                        </button>
+                      )}
+                    </div>
+                  </Card>
+                ))}
             </div>
           )}
         </div>
@@ -259,7 +328,9 @@ export function NotificationsPage() {
                       type="checkbox"
                       checked={channels.includes(ch)}
                       onChange={(e) =>
-                        setChannels((prev) => (e.target.checked ? [...prev, ch] : prev.filter((x) => x !== ch)))
+                        setChannels((prev) =>
+                          e.target.checked ? [...prev, ch] : prev.filter((x) => x !== ch),
+                        )
                       }
                     />
                     <span>{ch}</span>
@@ -276,7 +347,7 @@ export function NotificationsPage() {
                 id="pref-min-sev"
                 value={minSeverity}
                 onChange={(e) => setMinSeverity(e.target.value as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL')}
-                className="w-full rounded border border-border bg-canvas px-3 py-1.5"
+                className="field text-xs"
               >
                 <option value="LOW">LOW (All alerts)</option>
                 <option value="MEDIUM">MEDIUM</option>
@@ -298,30 +369,36 @@ export function NotificationsPage() {
               {quietEnabled && (
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label htmlFor="qh-start" className="block text-muted mb-1">Start (HH:mm)</label>
+                    <label htmlFor="qh-start" className="block text-muted mb-1">
+                      Start (HH:mm)
+                    </label>
                     <input
                       id="qh-start"
                       value={quietStart}
                       onChange={(e) => setQuietStart(e.target.value)}
-                      className="w-full rounded border border-border bg-surface px-2 py-1 font-mono"
+                      className="field font-mono text-xs"
                     />
                   </div>
                   <div>
-                    <label htmlFor="qh-end" className="block text-muted mb-1">End (HH:mm)</label>
+                    <label htmlFor="qh-end" className="block text-muted mb-1">
+                      End (HH:mm)
+                    </label>
                     <input
                       id="qh-end"
                       value={quietEnd}
                       onChange={(e) => setQuietEnd(e.target.value)}
-                      className="w-full rounded border border-border bg-surface px-2 py-1 font-mono"
+                      className="field font-mono text-xs"
                     />
                   </div>
                   <div>
-                    <label htmlFor="qh-tz" className="block text-muted mb-1">Timezone</label>
+                    <label htmlFor="qh-tz" className="block text-muted mb-1">
+                      Timezone
+                    </label>
                     <input
                       id="qh-tz"
                       value={timezoneId}
                       onChange={(e) => setTimezoneId(e.target.value)}
-                      className="w-full rounded border border-border bg-surface px-2 py-1 font-mono"
+                      className="field font-mono text-xs"
                     />
                   </div>
                 </div>
@@ -337,27 +414,23 @@ export function NotificationsPage() {
               </label>
             </div>
 
-            <button
-              type="submit"
-              disabled={savePrefMut.isPending}
-              className="rounded bg-blue-600 hover:bg-blue-500 px-4 py-2 font-semibold text-white"
-            >
+            <button type="submit" disabled={savePrefMut.isPending} className="primary px-4 py-2">
               {savePrefMut.isPending ? 'Saving...' : 'Save Preferences'}
             </button>
           </form>
         </Card>
       )}
 
-      {tab === 'integrations' && isMaintainer && activeProjectId && (
+      {tab === 'integrations' && isMaintainer && projectId && (
         <div className="space-y-4">
           <Card className="space-y-3">
             <h2 className="text-sm font-semibold flex items-center gap-2">
-              <Webhook className="h-4 w-4 text-blue-400" />
+              <Webhook className="h-4 w-4 text-fg" aria-hidden="true" />
               Add Signed Webhook or Slack Integration
             </h2>
             <p className="text-xs text-muted flex items-center gap-1.5">
-              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
-              SSRF Guard enabled: HTTPS required; private/loopback/metadata IP targets are blocked cleanly. Secrets are encrypted at rest and never returned.
+              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              SSRF Guard enabled: HTTPS required; private, loopback & cloud metadata IPs are blocked. Signing secrets are encrypted at rest and never returned.
             </p>
             <form
               onSubmit={(e) => {
@@ -370,7 +443,7 @@ export function NotificationsPage() {
                 aria-label="Integration channel"
                 value={intChannel}
                 onChange={(e) => setIntChannel(e.target.value as 'WEBHOOK' | 'SLACK')}
-                className="rounded border border-border bg-canvas px-2.5 py-1.5"
+                className="field text-xs"
               >
                 <option value="WEBHOOK">WEBHOOK (HMAC-SHA256)</option>
                 <option value="SLACK">SLACK Webhook</option>
@@ -381,7 +454,7 @@ export function NotificationsPage() {
                 value={intName}
                 onChange={(e) => setIntName(e.target.value)}
                 placeholder="Name (e.g., OnCall Pager)"
-                className="rounded border border-border bg-canvas px-2.5 py-1.5"
+                className="field text-xs"
               />
               <input
                 required
@@ -389,7 +462,7 @@ export function NotificationsPage() {
                 value={intUrl}
                 onChange={(e) => setIntUrl(e.target.value)}
                 placeholder="https://hooks.example.com/..."
-                className="rounded border border-border bg-canvas px-2.5 py-1.5"
+                className="field text-xs"
               />
               {intChannel === 'WEBHOOK' ? (
                 <input
@@ -399,17 +472,13 @@ export function NotificationsPage() {
                   value={intSecret}
                   onChange={(e) => setIntSecret(e.target.value)}
                   placeholder="Signing secret..."
-                  className="rounded border border-border bg-canvas px-2.5 py-1.5"
+                  className="field text-xs"
                 />
               ) : (
                 <div />
               )}
               <div className="sm:col-span-4 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={createIntMut.isPending}
-                  className="rounded bg-blue-600 hover:bg-blue-500 px-3 py-1.5 font-semibold text-white"
-                >
+                <button type="submit" disabled={createIntMut.isPending} className="primary">
                   Save Integration
                 </button>
               </div>
@@ -417,57 +486,87 @@ export function NotificationsPage() {
 
             <div className="space-y-2 pt-2">
               {(integrationsQuery.data ?? []).map((i) => (
-                <div key={i.id} className="flex items-center justify-between rounded border border-border bg-canvas p-2.5 text-xs">
-                  <div>
-                    <span className="font-semibold">{i.name}</span>{' '}
-                    <span className="font-mono text-muted">({i.channelType} &bull; {i.maskedTargetUrl})</span>
+                <div
+                  key={i.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-canvas p-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{i.name}</span>
+                      <StatusBadge status={i.enabled ? 'ACTIVE' : 'DISABLED'} />
+                    </div>
+                    <p className="font-mono text-muted">
+                      {i.channelType} &bull; {i.maskedTargetUrl} &bull; Signing secret{' '}
+                      {i.signingSecretConfigured ? 'configured' : 'absent'}
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => deleteIntMut.mutate(i.id)}
-                    aria-label={`Delete ${i.name}`}
-                    className="rounded border border-border p-1 text-red-400 hover:bg-red-500/15"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={toggleIntMut.isPending}
+                      onClick={() => setToggleTarget({ id: i.id, enabled: !i.enabled, version: i.version })}
+                    >
+                      {i.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetId(i.id)}
+                      aria-label={`Delete ${i.name}`}
+                      className="rounded border border-red-500/40 p-1.5 text-red-400 hover:bg-red-500/15"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </Card>
 
-          <Card>
-            <h2 className="text-sm font-semibold mb-3">Notification Delivery Audit Log</h2>
+          <Card className="space-y-3">
+            <h2 className="text-sm font-semibold">Notification Delivery Audit Log</h2>
             {(deliveriesQuery.data?.content ?? []).length === 0 ? (
               <p className="text-xs text-muted">No deliveries queued yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border text-muted uppercase">
+                  <thead className="border-b border-border text-muted uppercase text-[11px]">
                     <tr>
                       <th className="py-2 pr-3">Channel</th>
                       <th className="py-2 pr-3">Destination</th>
                       <th className="py-2 pr-3">Event</th>
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2 pr-3">Attempts</th>
-                      <th className="py-2">Action</th>
+                      <th className="py-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {deliveriesQuery.data!.content.map((d) => (
-                      <tr key={d.id}>
+                      <tr key={d.id} className="hover:bg-elevated/40">
                         <td className="py-2 pr-3 font-mono">{d.channelType}</td>
                         <td className="py-2 pr-3 text-muted">{d.destinationMasked}</td>
                         <td className="py-2 pr-3">{d.eventType}</td>
-                        <td className="py-2 pr-3"><StatusBadge status={d.status} /></td>
-                        <td className="py-2 pr-3 tabular-nums">{d.attemptCount}/{d.maxAttempts}</td>
-                        <td className="py-2">
+                        <td className="py-2 pr-3">
+                          <StatusBadge status={d.status} />
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums">
+                          {d.attemptCount}/{d.maxAttempts}
+                        </td>
+                        <td className="py-2 text-right space-x-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDeliveryId(d.id)}
+                            className="secondary"
+                          >
+                            Inspect
+                          </button>
                           {(d.status === 'FAILED' || d.status === 'DEAD_LETTER') && (
                             <button
                               type="button"
                               onClick={() => retryDeliveryMut.mutate(d.id)}
-                              className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 hover:bg-elevated"
+                              className="secondary"
                             >
-                              <RefreshCw className="h-3 w-3" /> Retry
+                              <RefreshCw className="h-3 w-3" aria-hidden="true" /> Retry
                             </button>
                           )}
                         </td>
@@ -477,9 +576,42 @@ export function NotificationsPage() {
                 </table>
               </div>
             )}
+
+            {selectedDeliveryId && deliveryDetailQuery.data && (
+              <div className="pt-3 border-t border-border space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold">Delivery Details ({selectedDeliveryId})</span>
+                  <button type="button" className="secondary" onClick={() => setSelectedDeliveryId(null)}>
+                    Close
+                  </button>
+                </div>
+                <JsonViewer data={deliveryDetailQuery.data} title="Sanitized Delivery Record" />
+              </div>
+            )}
           </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        open={toggleTarget !== null}
+        title={toggleTarget?.enabled ? 'Enable Integration?' : 'Disable Integration?'}
+        description="Update alert delivery state for this external integration."
+        confirmLabel="Confirm"
+        variant="primary"
+        pending={toggleIntMut.isPending}
+        onConfirm={() => toggleTarget && toggleIntMut.mutate(toggleTarget)}
+        onCancel={() => setToggleTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={deleteTargetId !== null}
+        title="Remove Integration?"
+        description="External webhooks and alerts will stop dispatching to this endpoint."
+        confirmLabel="Remove Integration"
+        pending={deleteIntMut.isPending}
+        onConfirm={() => deleteTargetId && deleteIntMut.mutate(deleteTargetId)}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

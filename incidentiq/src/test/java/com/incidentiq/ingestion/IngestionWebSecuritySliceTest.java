@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -277,6 +278,25 @@ class IngestionWebSecuritySliceTest {
 
         verify(searchLogsUseCase).search(any());
         verify(getLogUseCase, org.mockito.Mockito.times(3)).getLog(eq(PROJECT_ID), eq(logId), eq(USER_ID));
+    }
+
+    @Test
+    void allowsCorsPreflightForAllowedOriginWithServiceApiKeyHeaderAndRejectsUntrustedOrigin() throws Exception {
+        mockMvc.perform(options("/api/v1/logs/ingest")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type, X-Correlation-Id, X-IncidentIQ-API-Key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, org.hamcrest.Matchers.containsString("X-IncidentIQ-API-Key")));
+
+        mockMvc.perform(options("/api/v1/logs/ingest")
+                        .header(HttpHeaders.ORIGIN, "https://untrusted.example")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "X-IncidentIQ-API-Key"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(ingestLogUseCase);
     }
 
     private String issueJwt(UUID userId, String role) {

@@ -16,19 +16,22 @@ export const options = {
 
 export default function () {
   const now = new Date().toISOString();
-  const events = Array.from({ length: BATCH_SIZE }, (_, idx) => ({
+  const logs = Array.from({ length: BATCH_SIZE }, (_, idx) => ({
     eventId: `k6-batch-${__VU}-${__ITER}-${idx}-${Date.now()}`,
-    environment: 'PRODUCTION',
     level: idx % 20 === 0 ? 'ERROR' : 'INFO',
     message: `Order pipeline batch event idx=${idx}`,
     loggerName: 'com.example.orders.OrderProcessor',
     occurredAt: now,
   }));
 
-  const res = http.post(`${BASE_URL}/api/v1/logs/ingest/batch`, JSON.stringify({ events }), {
-    headers: { 'Content-Type': 'application/json', 'X-IncidentIQ-API-Key': API_KEY },
-  });
+  const res = http.post(
+    `${BASE_URL}/api/v1/logs/ingest/batch`,
+    JSON.stringify({ batchId: `k6-${__VU}-${__ITER}-${Date.now()}`, logs }),
+    {
+      headers: { 'Content-Type': 'application/json', 'X-IncidentIQ-API-Key': API_KEY },
+    },
+  );
   recordOutcome(res, BATCH_SIZE);
-  check(res, { 'batch ingested 202': (r) => r.status === 202 });
+  check(res, { 'batch ingested 200': (r) => r.status === 200 });
   sleep(0.1);
 }

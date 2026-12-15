@@ -1,4 +1,7 @@
+import type { components } from './openapi';
+
 export type UUID = string;
+export type OpenApiSchemas = components['schemas'];
 
 export interface ProblemDetail {
   type?: string;
@@ -6,6 +9,10 @@ export interface ProblemDetail {
   status: number;
   detail?: string;
   instance?: string;
+  errorCode?: string;
+  correlationId?: string;
+  timestamp?: string;
+  errors?: Record<string, string>;
   fieldErrors?: Record<string, string>;
 }
 
@@ -58,6 +65,18 @@ export interface ProjectMember {
   joinedAt: string;
 }
 
+export interface ProjectAuditLog {
+  id: UUID;
+  projectId: UUID;
+  actingUserId: UUID;
+  action: string;
+  outcome: string;
+  resourceType?: string;
+  resourceId?: UUID;
+  summary?: string;
+  createdAt: string;
+}
+
 export interface MonitoredService {
   id: UUID;
   projectId: UUID;
@@ -73,12 +92,13 @@ export interface MonitoredService {
 }
 
 export interface ServiceCredential {
-  id: UUID;
+  credentialId: UUID;
   serviceId: UUID;
   name: string;
-  keyPrefix: string;
+  maskedKey: string;
   status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
   expiresAt: string;
+  revokedAt?: string;
   lastUsedAt?: string;
   createdAt: string;
   apiKey?: string;
@@ -121,15 +141,62 @@ export interface DetectionRule {
   serviceName?: string;
   name: string;
   description?: string;
-  ruleType: string;
+  ruleType: 'ERROR_COUNT' | 'ERROR_RATE' | 'LATENCY_THRESHOLD' | 'CRITICAL_EVENT' | string;
+  conditions?: OpenApiSchemas['RuleCondition'];
+  thresholdConfig?: OpenApiSchemas['ThresholdConfig'];
+  groupingStrategy?: string;
   status: 'ACTIVE' | 'DISABLED' | 'SUPPRESSED' | 'ARCHIVED';
   environment?: string;
   windowSeconds: number;
   minimumSamples: number;
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   cooldownSeconds: number;
+  suppressedUntil?: string;
+  recoveryConfig?: OpenApiSchemas['RecoveryConfig'];
   revision: number;
   createdAt: string;
+}
+
+export interface DetectionCandidate {
+  id: UUID;
+  episodeId: UUID;
+  projectId: UUID;
+  serviceId: UUID;
+  serviceName?: string;
+  environment?: string;
+  ruleId: UUID;
+  ruleRevision: number;
+  ruleType: 'ERROR_COUNT' | 'ERROR_RATE' | 'LATENCY_THRESHOLD' | 'CRITICAL_EVENT' | string;
+  fingerprint: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  state: 'ACTIVE' | 'RECOVERED';
+  reason?: string;
+  observedValue?: number;
+  thresholdValue?: number;
+  sampleCount?: number;
+  triggeredAt: string;
+  recoveredAt?: string;
+  incidentId?: UUID;
+}
+
+export interface DetectionEvidence {
+  id: UUID;
+  candidateId: UUID;
+  sourceLogId?: UUID;
+  sourceEventId?: string;
+  evidenceType: string;
+  sanitizedSummary: string;
+  occurredAt?: string;
+  createdAt: string;
+}
+
+export interface RuleSimulationResult {
+  ruleId: string;
+  ruleRevision: number;
+  eventsEvaluated: number;
+  truncated: boolean;
+  thresholdViolations: number;
+  sampleDetections: Array<{ detectedAt: string; fingerprint: string; summary: string }>;
 }
 
 export interface Incident {
@@ -142,9 +209,10 @@ export interface Incident {
   title: string;
   description?: string;
   source: 'DETECTION' | 'MANUAL';
-  status: 'OPEN' | 'ACKNOWLEDGED' | 'INVESTIGATING' | 'MITIGATED' | 'RESOLVED' | 'REOPENED' | 'MERGED';
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'INVESTIGATING' | 'MITIGATED' | 'RESOLVED' | 'MERGED';
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   originalSeverity: string;
+  detection?: OpenApiSchemas['DetectionSummary'];
   assignedTo?: { userId: UUID; displayName: string; email: string } | null;
   investigationSummary?: string;
   suspectedCause?: string;
@@ -163,6 +231,8 @@ export interface IncidentTimelineEntry {
   id: UUID;
   eventType: string;
   actorDisplayName?: string;
+  actorType?: string;
+  actorId?: string;
   summary: string;
   occurredAt: string;
 }
@@ -175,8 +245,16 @@ export interface IncidentComment {
   content: string;
   redacted: boolean;
   createdAt: string;
+  updatedAt?: string;
   version: number;
 }
+
+export type IncidentEvidenceItem = OpenApiSchemas['IncidentEvidenceResponse'];
+export type IncidentResolutionItem = OpenApiSchemas['IncidentResolutionResponse'];
+export type IncidentPostmortem = OpenApiSchemas['IncidentPostmortemResponse'];
+export type IncidentRelationship = OpenApiSchemas['IncidentRelationshipResponse'];
+export type IncidentAssignment = OpenApiSchemas['IncidentAssignmentResponse'];
+export type IncidentStatistics = OpenApiSchemas['IncidentStatisticsResponse'];
 
 export interface AnalysisHypothesis {
   hypothesisId: string;
@@ -203,7 +281,7 @@ export interface AnalysisResult {
   summary: string;
   observations: Array<{ description: string; evidenceIds: string[] }>;
   hypotheses: AnalysisHypothesis[];
-  recommendations: Array<{ action: string; priority: string; evidenceIds: string[] }>;
+  recommendations: Array<{ action: string; priority: string; riskLevel?: string; evidenceIds: string[] }>;
   missingEvidence: string[];
   limitations: string[];
   relatedHistoricalIncidents: Array<{
@@ -216,12 +294,17 @@ export interface AnalysisResult {
   createdAt: string;
 }
 
+export type InvestigationJob = OpenApiSchemas['InvestigationJobResponse'];
+export type AnalysisFeedback = OpenApiSchemas['AnalysisFeedbackResponse'];
+export type ProjectAiUsage = OpenApiSchemas['ProjectAiUsageResponse'];
+
 export interface AnalysisEvidence {
-  evidenceIdentifier: string;
-  evidenceType: string;
-  sourceResourceId: string;
-  sanitizedSummary: string;
-  sourceTimestamp?: string;
+  id?: UUID;
+  evidenceId: string;
+  type: string;
+  sourceId: string;
+  summary: string;
+  timestamp?: string;
 }
 
 export interface ProjectAiSettings {
@@ -230,8 +313,10 @@ export interface ProjectAiSettings {
   autoAnalysisEnabled: boolean;
   eligibleSeverities: string[];
   preferredProvider: string;
+  preferredModel?: string;
   monthlyTokenBudget: number;
   maxJobsPerDay: number;
+  version?: number;
 }
 
 export interface KnowledgeDocument {
@@ -245,6 +330,7 @@ export interface KnowledgeDocument {
   sourceType: string;
   category: string;
   sourceFilename?: string;
+  activeVersionId?: UUID;
   status: 'PENDING' | 'INDEXING' | 'INDEXED' | 'FAILED' | 'STALE' | 'DELETED';
   verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'STALE' | 'REJECTED';
   createdAt: string;
@@ -252,6 +338,10 @@ export interface KnowledgeDocument {
   lastIndexedAt?: string;
   version: number;
 }
+
+export type KnowledgeDocumentVersion = OpenApiSchemas['KnowledgeDocumentVersionResponse'];
+export type KnowledgeChunk = OpenApiSchemas['KnowledgeChunkResponse'];
+export type IndexingJob = OpenApiSchemas['IndexingJobResponse'];
 
 export interface KnowledgeSearchResult {
   strategy: string;
@@ -356,6 +446,8 @@ export interface NotificationDeliveryItem {
   sentAt?: string;
   createdAt: string;
 }
+
+export type NotificationDeliveryDetail = OpenApiSchemas['DeliveryDetailsResponse'];
 
 export interface DashboardOverview {
   projectId: UUID;

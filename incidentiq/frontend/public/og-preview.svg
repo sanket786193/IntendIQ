@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="IncidentIQ — AI-Powered Production Incident Management Platform">
+  <rect width="1200" height="630" fill="#09090B"/>
+  <rect x="48" y="48" width="1104" height="534" rx="16" fill="#141414" stroke="#27272A" stroke-width="2"/>
+  <rect x="96" y="108" width="56" height="56" rx="12" fill="#FAFAFA"/>
+  <path d="M107 139h8l4-11 6 17 5-11 3 5h4" fill="none" stroke="#09090B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="172" y="146" fill="#FAFAFA" font-family="Inter, Segoe UI, sans-serif" font-size="36" font-weight="700">IncidentIQ</text>
+  <text x="96" y="256" fill="#FAFAFA" font-family="Inter, Segoe UI, sans-serif" font-size="56" font-weight="700">Detect. Investigate. Resolve.</text>
+  <text x="96" y="316" fill="#A1A1AA" font-family="Inter, Segoe UI, sans-serif" font-size="28">AI-powered incident management built for modern engineering teams.</text>
+  <text x="96" y="388" fill="#71717A" font-family="JetBrains Mono, monospace" font-size="22">Java 21 &bull; Spring Boot &bull; Apache Kafka &bull; PostgreSQL pgvector &bull; Redis &bull; Spring AI &bull; React</text>
+  <rect x="96" y="454" width="256" height="44" rx="8" fill="#1C1C1C" stroke="#27272A"/>
+  <circle cx="120" cy="476" r="5" fill="#EF4444"/>
+  <text x="138" y="483" fill="#FAFAFA" font-family="JetBrains Mono, monospace" font-size="18">Sliding-Window Detection</text>
+  <rect x="376" y="454" width="248" height="44" rx="8" fill="#1C1C1C" stroke="#27272A"/>
+  <circle cx="400" cy="476" r="5" fill="#FAFAFA"/>
+  <text x="418" y="483" fill="#FAFAFA" font-family="JetBrains Mono, monospace" font-size="18">Evidence-Grounded RCA</text>
+  <rect x="648" y="454" width="252" height="44" rx="8" fill="#1C1C1C" stroke="#27272A"/>
+  <circle cx="672" cy="476" r="5" fill="#22C55E"/>
+  <text x="690" y="483" fill="#FAFAFA" font-family="JetBrains Mono, monospace" font-size="18">pgvector + FTS Hybrid RAG</text>
+</svg>

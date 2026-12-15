@@ -9,7 +9,12 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (payload: { firstName: string; lastName: string; email: string; password: string }) => Promise<void>;
+  register: (payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -22,7 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadUser = useCallback(async () => {
     const tokens = tokenStore.get();
-    if (!tokens?.accessToken) {
+    if (!tokens?.refreshToken) {
       setUser(null);
       setIsLoading(false);
       return;
@@ -49,12 +54,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const tokens = await authApi.login({ email, password });
+    appQueryClient.clear();
     tokenStore.set(tokens);
     const profile = await authApi.me();
     setUser(profile);
   };
 
-  const register = async (payload: { firstName: string; lastName: string; email: string; password: string }) => {
+  const register = async (payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+  }) => {
     await authApi.register(payload);
     await login(payload.email, payload.password);
   };
@@ -69,6 +80,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local session regardless
     } finally {
       tokenStore.set(null);
+      try {
+        localStorage.removeItem('iiq_active_project');
+        if (user?.id) {
+          sessionStorage.removeItem(`setup-${user.id}`);
+        }
+      } catch {
+        // Ignore storage restricted frames
+      }
       appQueryClient.clear();
       setUser(null);
     }

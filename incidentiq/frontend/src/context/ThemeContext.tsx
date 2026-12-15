@@ -21,11 +21,12 @@ function getSystemScheme(): 'light' | 'dark' {
 function readStoredScheme(): ColorSchemePreference {
   try {
     const val = localStorage.getItem('color-scheme');
+    if (val === 'system') return val;
     if (val === 'light' || val === 'dark') return val;
   } catch {
     // ignore
   }
-  return 'system';
+  return 'dark';
 }
 
 function applyMetaColorScheme(scheme: ColorSchemePreference) {
@@ -46,7 +47,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyMetaColorScheme(next);
     try {
       if (next === 'system') {
-        localStorage.removeItem('color-scheme');
+        localStorage.setItem('color-scheme', 'system');
       } else {
         localStorage.setItem('color-scheme', next);
       }
@@ -57,7 +58,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const toggleQuick = () => {
     const target = resolvedScheme === 'dark' ? 'light' : 'dark';
-    setScheme(target === systemScheme ? 'system' : target);
+    setScheme(target);
   };
 
   useEffect(() => {

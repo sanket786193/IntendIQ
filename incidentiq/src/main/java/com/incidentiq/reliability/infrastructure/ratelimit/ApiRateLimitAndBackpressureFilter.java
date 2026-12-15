@@ -62,7 +62,8 @@ public class ApiRateLimitAndBackpressureFilter extends OncePerRequestFilter {
         return uri == null
                 || !uri.startsWith("/api/v1/")
                 || uri.startsWith("/api/v1/auth/")
-                || uri.startsWith("/api/v1/logs");
+                || uri.startsWith("/api/v1/logs")
+                || uri.startsWith("/api/v1/demo");
     }
 
     @Override
@@ -123,7 +124,7 @@ public class ApiRateLimitAndBackpressureFilter extends OncePerRequestFilter {
 
     private RouteClassification classify(String method, String uri) {
         boolean isPost = "POST".equalsIgnoreCase(method);
-        if (isPost && (uri.endsWith("/analysis") || uri.contains("/analysis/jobs/") && uri.endsWith("/retry"))) {
+        if (isPost && (uri.endsWith("/analyses") || (uri.contains("/analyses/jobs/") && uri.endsWith("/retry")))) {
             return new RouteClassification(RateLimitCategory.AI_INVESTIGATION, WorkClass.AI_INVESTIGATION);
         }
         if (isPost && (uri.endsWith("/knowledge/documents") || uri.endsWith("/knowledge/documents/upload")
@@ -136,7 +137,7 @@ public class ApiRateLimitAndBackpressureFilter extends OncePerRequestFilter {
         if (isPost && uri.contains("/notifications/integrations/") && uri.endsWith("/test")) {
             return new RouteClassification(RateLimitCategory.INTEGRATION_TEST, WorkClass.AI_INVESTIGATION);
         }
-        if ("GET".equalsIgnoreCase(method) && uri.endsWith("/notifications/stream")) {
+        if ("GET".equalsIgnoreCase(method) && uri.endsWith("/events/stream")) {
             return new RouteClassification(RateLimitCategory.SSE_CONNECTION, WorkClass.SSE_STREAM);
         }
         return new RouteClassification(RateLimitCategory.MANAGEMENT_API, WorkClass.DASHBOARD_QUERY);

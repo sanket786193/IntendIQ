@@ -45,41 +45,42 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
     @Override
     public CursorPageResult<LogSummaryResult> search(SearchLogsQuery query, DecodedCursor cursor) {
         StringBuilder sql = new StringBuilder("""
-                SELECT id, event_id, service_id, environment, level, message,
-                       trace_id, correlation_id, exception_type, occurred_at, ingested_at
-                FROM log_events
-                WHERE project_id = :projectId
+                SELECT l.id, l.event_id, l.service_id, s.name AS service_name, l.environment, l.level, l.message,
+                       l.trace_id, l.correlation_id, l.exception_type, l.occurred_at, l.ingested_at
+                FROM log_events l
+                LEFT JOIN monitored_services s ON s.id = l.service_id
+                WHERE l.project_id = :projectId
                 """);
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("projectId", query.projectId());
 
         if (query.serviceId() != null) {
-            sql.append(" AND service_id = :serviceId");
+            sql.append(" AND l.service_id = :serviceId");
             params.addValue("serviceId", query.serviceId());
         }
         if (query.level() != null) {
-            sql.append(" AND level = :level");
+            sql.append(" AND l.level = :level");
             params.addValue("level", query.level().name());
         }
         if (query.environment() != null && !query.environment().isBlank()) {
-            sql.append(" AND environment = :environment");
+            sql.append(" AND l.environment = :environment");
             params.addValue("environment", query.environment().trim().toUpperCase(Locale.ROOT));
         }
         if (query.startTime() != null) {
-            sql.append(" AND occurred_at >= :startTime");
+            sql.append(" AND l.occurred_at >= :startTime");
             params.addValue("startTime", OffsetDateTime.ofInstant(query.startTime(), ZoneOffset.UTC));
         }
         if (query.endTime() != null) {
-            sql.append(" AND occurred_at <= :endTime");
+            sql.append(" AND l.occurred_at <= :endTime");
             params.addValue("endTime", OffsetDateTime.ofInstant(query.endTime(), ZoneOffset.UTC));
         }
         if (query.traceId() != null) {
-            sql.append(" AND trace_id = :traceId");
+            sql.append(" AND l.trace_id = :traceId");
             params.addValue("traceId", query.traceId());
         }
         if (query.correlationId() != null) {
-            sql.append(" AND correlation_id = :correlationId");
+            sql.append(" AND l.correlation_id = :correlationId");
             params.addValue("correlationId", query.correlationId());
         }
         if (query.messageKeyword() != null) {
@@ -88,16 +89,16 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
                     .replace("\\", "\\\\")
                     .replace("%", "\\%")
                     .replace("_", "\\_");
-            sql.append(" AND LOWER(message) LIKE :keyword ESCAPE '\\'");
+            sql.append(" AND LOWER(l.message) LIKE :keyword ESCAPE '\\'");
             params.addValue("keyword", "%" + escaped + "%");
         }
         if (cursor != null) {
-            sql.append(" AND (occurred_at < :cursorOccurredAt OR (occurred_at = :cursorOccurredAt AND id < :cursorId))");
+            sql.append(" AND (l.occurred_at < :cursorOccurredAt OR (l.occurred_at = :cursorOccurredAt AND l.id < :cursorId))");
             params.addValue("cursorOccurredAt", OffsetDateTime.ofInstant(cursor.occurredAt(), ZoneOffset.UTC));
             params.addValue("cursorId", cursor.id());
         }
 
-        sql.append(" ORDER BY occurred_at DESC, id DESC LIMIT :limitPlusOne");
+        sql.append(" ORDER BY l.occurred_at DESC, l.id DESC LIMIT :limitPlusOne");
         params.addValue("limitPlusOne", query.limit() + 1);
 
         try {
@@ -123,12 +124,13 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
     @Override
     public Optional<LogDetailResult> findByIdAndProjectId(UUID logId, UUID projectId) {
         String sql = """
-                SELECT id, event_id, project_id, service_id, environment, level, message,
-                       logger_name, thread_name, trace_id, span_id, correlation_id,
-                       exception_type, stack_trace, attributes::text AS attributes_json,
-                       service_version, occurred_at, ingested_at
-                FROM log_events
-                WHERE id = :logId AND project_id = :projectId
+                SELECT l.id, l.event_id, l.project_id, l.service_id, s.name AS service_name, l.environment, l.level, l.message,
+                       l.logger_name, l.thread_name, l.trace_id, l.span_id, l.correlation_id,
+                       l.exception_type, l.stack_trace, l.attributes::text AS attributes_json,
+                       l.service_version, l.occurred_at, l.ingested_at
+                FROM log_events l
+                LEFT JOIN monitored_services s ON s.id = l.service_id
+                WHERE l.id = :logId AND l.project_id = :projectId
                 """;
         try {
             List<LogDetailResult> rows = jdbcTemplate.query(
@@ -149,7 +151,7 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
                 rs.getObject("id", UUID.class),
                 rs.getString("event_id"),
                 rs.getObject("service_id", UUID.class),
-                null,
+                rs.getString("service_name"),
                 rs.getString("environment"),
                 LogLevel.valueOf(rs.getString("level")),
                 rs.getString("message"),
@@ -172,7 +174,7 @@ public class JdbcLogSearchAdapter implements LogSearchPort, LogHistoryQueryPort 
                 rs.getString("event_id"),
                 rs.getObject("project_id", UUID.class),
                 rs.getObject("service_id", UUID.class),
-                null,
+                rs.getString("service_name"),
                 rs.getString("environment"),
                 LogLevel.valueOf(rs.getString("level")),
                 rs.getString("message"),

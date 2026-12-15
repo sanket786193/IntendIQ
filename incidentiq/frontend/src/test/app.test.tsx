@@ -3,9 +3,13 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiRequest, refreshAccessTokenSingleFlight, tokenStore } from '@/lib/apiClient';
+import { detectionApi, incidentApi } from '@/lib/endpoints';
 import { connectProjectSse } from '@/lib/sseClient';
+import { AppRoutes, NotFoundPage } from '@/App';
 import { LoginPage } from '@/pages/AuthPages';
+import { IncidentsListPage } from '@/pages/IncidentsListPage';
 import { AuthProvider } from '@/context/AuthContext';
+import { ProjectProvider } from '@/context/ProjectContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { SeverityBadge, StatusBadge, formatDurationSeconds } from '@/components/ui/Badges';
 
@@ -115,5 +119,87 @@ describe('IncidentIQ Frontend Core', () => {
     const next = await refreshAccessTokenSingleFlight();
     expect(next).toBeNull();
     expect(tokenStore.get()).toBeNull();
+  });
+
+  it('sends ISO startTime/endTime for detection rule simulation and rootCauseStatus for incident resolve', async () => {
+    tokenStore.set({ accessToken: 'jwt-1', refreshToken: 'ref-1', tokenType: 'Bearer', expiresIn: 900 });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ eventsEvaluated: 12, thresholdViolations: 1 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await detectionApi.simulateRule('proj-1', 'rule-1', 24);
+    const [, simInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const simBody = JSON.parse(String(simInit.body)) as { startTime?: string; endTime?: string; maximumEvents?: number };
+    expect(simBody.startTime).toBeTruthy();
+    expect(simBody.endTime).toBeTruthy();
+    expect(simBody.maximumEvents).toBe(1000);
+
+    await incidentApi.resolve('proj-1', 'inc-1', 'Fixed pool leak', true, 2);
+    const [, resInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const resBody = JSON.parse(String(resInit.body)) as { rootCauseStatus?: string; expectedVersion?: number };
+    expect(resBody.rootCauseStatus).toBe('CONFIRMED');
+    expect(resBody.expectedVersion).toBe(2);
+  });
+
+  it('renders 404 Not Found page and redirects unauthenticated users to login', () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/dashboard']}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText(/sign in to incidentiq/i)).toBeInTheDocument();
+
+    render(
+      <MemoryRouter>
+        <NotFoundPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/404/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /return to dashboard/i })).toBeInTheDocument();
+  });
+
+  it('filters reopened incidents via reopenedOnly=true instead of invalid REOPENED status enum', async () => {
+    tokenStore.set({ accessToken: 'jwt-1', refreshToken: 'ref-1', tokenType: 'Bearer', expiresIn: 900 });
+    localStorage.setItem('iiq_active_project', 'proj-1');
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/users/me')) {
+        return new Response(JSON.stringify({ id: 'u1', email: 'a@b.com', firstName: 'A', lastName: 'B' }), { status: 200 });
+      }
+      if (url.includes('/api/v1/projects?')) {
+        return new Response(JSON.stringify({ content: [{ id: 'proj-1', name: 'Core', slug: 'core', status: 'ACTIVE', currentUserRole: 'OWNER' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ content: [], page: 0, size: 50, totalElements: 0, totalPages: 0 }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <AuthProvider>
+            <ProjectProvider>
+              <MemoryRouter>
+                <IncidentsListPage />
+              </MemoryRouter>
+            </ProjectProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    const statusSelect = await screen.findByLabelText(/filter by status/i);
+    fireEvent.change(statusSelect, { target: { value: 'REOPENED_ONLY' } });
+
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([u]) => String(u));
+      expect(urls.some((u) => u.includes('/incidents?') && u.includes('reopenedOnly=true') && !u.includes('status=REOPENED'))).toBe(true);
+    });
   });
 });

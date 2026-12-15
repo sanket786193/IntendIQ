@@ -1,0 +1,6 @@
+# Public Landing Page & Branding Specification
+
+- **Public Entry Route**: `/` ([LandingPage.tsx](file:///c:/Second-Project/incidentiq/incidentiq/frontend/src/features/public/LandingPage.tsx)) wrapped in [PublicShell.tsx](file:///c:/Second-Project/incidentiq/incidentiq/frontend/src/features/public/PublicShell.tsx).
+- **Implemented Sections**: Sticky responsive navigation (`Features`, `How It Works`, `Architecture`, `Documentation`, `View Demo`, `GitHub`, `Sign In`, `Get Started`), Hero (`From Production Errors to Actionable Insights.`) with real screenshot switcher & modal lightbox, Problem & Solution grid, 8 verified Feature cards, 8-stage Pipeline flow, Verified Screenshot Gallery (`overview.png`, `incident.png`, `mobile-logs.png`), Verified Technology Stack, Modular Monolith Architecture highlight, CTA, and honest portfolio/license footer.
+- **Branding & Metadata**: Vector logo ([BrandMark.tsx](file:///c:/Second-Project/incidentiq/incidentiq/frontend/src/shared/components/BrandMark.tsx)), SVG favicon (`favicon.svg`), Open Graph image (`og-preview.svg`), `robots.txt` (`Disallow` on authenticated workspace paths), `sitemap.xml`, and dynamic `<title>` + `robots` toggling (`index,follow` on public routes, `noindex,nofollow` inside `AppShell`).
+- **Strictly Omitted**: Zero fake customer logos, zero testimonials, zero fictional pricing tiers.

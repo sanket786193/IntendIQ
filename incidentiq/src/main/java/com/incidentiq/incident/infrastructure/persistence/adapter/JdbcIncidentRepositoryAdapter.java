@@ -348,8 +348,13 @@ public class JdbcIncidentRepositoryAdapter implements IncidentRepositoryPort {
             params.addValue("reference", q.reference().trim().toUpperCase(Locale.ROOT));
         }
         if (q.keyword() != null && !q.keyword().isBlank()) {
-            where.append(" AND LOWER(i.title) LIKE :keyword");
-            params.addValue("keyword", "%" + q.keyword().trim().toLowerCase(Locale.ROOT) + "%");
+            String escaped = q.keyword().trim()
+                    .toLowerCase(Locale.ROOT)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            where.append(" AND LOWER(i.title) LIKE :keyword ESCAPE '\\'");
+            params.addValue("keyword", "%" + escaped + "%");
         }
         if (Boolean.TRUE.equals(q.reopenedOnly())) {
             where.append(" AND i.reopen_count > 0");

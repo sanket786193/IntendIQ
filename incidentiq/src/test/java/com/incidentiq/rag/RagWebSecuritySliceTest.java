@@ -170,6 +170,24 @@ class RagWebSecuritySliceTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void mapsMaxUploadSizeExceededExceptionToPayloadTooLarge() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(knowledgeUseCase.uploadFileDocument(any()))
+                .thenThrow(new org.springframework.web.multipart.MaxUploadSizeExceededException(10_485_760L));
+
+        var file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "large-runbook.md", "text/markdown", "# Large Runbook".getBytes());
+
+        mockMvc.perform(multipart("/api/v1/projects/{projectId}/knowledge/documents/upload", projectId)
+                        .file(file)
+                        .header("Authorization", "Bearer " + issueToken(userId)))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.status").value(413))
+                .andExpect(jsonPath("$.detail").value("Uploaded payload exceeds maximum allowed size"));
+    }
+
     private String issueToken(UUID userId) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
